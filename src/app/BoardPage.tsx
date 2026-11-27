@@ -1,0 +1,128 @@
+import { ReactFlowProvider } from '@xyflow/react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Canvas } from '../canvas/Canvas';
+import { getStore } from '../data';
+import { updateEntry } from '../store/actions';
+import { saveQueue, useBoardStore } from '../store/boardStore';
+import { useUi } from '../ui/uiStore';
+import { useShortcuts } from '../ui/useShortcuts';
+import { resolvePath, type NavState } from './nav';
+import { PathProvider } from './PathContext';
+
+const STATUS_TEXT = { saved: 'Saved', saving: 'Saving…', error: 'Not saved' } as const;
+
+export function BoardPage() {
+  const { boardId = '' } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const path = useMemo(
+    () => resolvePath(location.state as NavState | null, boardId),
+    [location.state, boardId],
+  );
+  const { loaded, missing, status } = useBoardStore();
+  const board = useBoardStore((s) => s.state.entries[boardId]);
+  const notice = useUi((s) => s.notice);
+  const [crumbs, setCrumbs] = useState<Record<string, { title: string; accent: string | null }>>(
+    {},
+  );
+  useShortcuts();
+
+  useEffect(() => {
+    void useBoardStore.getState().load(boardId);
+    useUi.getState().setEditing(null);
+    // Flush unsent changes when the page is hidden. (Refetch on focus arrives with sync in phase 2.)
+    const onVisible = () => {
+      if (document.visibilityState === 'hidden') void saveQueue.flush();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      void saveQueue.flush();
+    };
+  }, [boardId]);
+
+  // Breadcrumb titles of the ancestors (the current board's own title comes from the store).
+  useEffect(() => {
+    let alive = true;
+    void Promise.all(path.map((id) => getStore().getEntry(id))).then((rows) => {
+      if (!alive) return;
+      const next: typeof crumbs = {};
+      for (const e of rows) if (e) next[e.id] = { title: e.title, accent: e.accent };
+      setCrumbs(next);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [path]);
+
+  // Warn before closing with unsent changes.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (saveQueue.hasPending) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
+
+  const accent = crumbs[path[0] ?? '']?.accent ?? board?.accent ?? undefined;
+
+  if (loaded && missing) {
+    return (
+      <div className="page center">
+        <p>This board does not exist or is in the trash.</p>
+        <Link to="/">Back to worlds</Link>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="page board-page"
+      style={accent ? ({ '--accent': accent } as React.CSSProperties) : undefined}
+    >
+      <header className="topbar">
+        <Link to="/" className="home-link" aria-label="Home">
+          ⌂
+        </Link>
+        <nav className="crumbs" aria-label="Breadcrumbs">
+          {path.slice(0, -1).map((id, i) => (
+            <button
+              key={`${id}-${i}`}
+              className="crumb"
+              onClick={() => navigate(`/b/${id}`, { state: { path: path.slice(0, i + 1) } })}
+            >
+              {crumbs[id]?.title || 'Untitled'}
+            </button>
+          ))}
+        </nav>
+        {board && (
+          <input
+            key={board.title}
+            className="board-title"
+            defaultValue={board.title}
+            placeholder="Untitled board"
+            aria-label="Board name"
+            onBlur={(e) =>
+              e.target.value !== board.title && updateEntry(board.id, { title: e.target.value })
+            }
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          />
+        )}
+        <span className={`status ${status}`} role="status">
+          {STATUS_TEXT[status]}
+        </span>
+      </header>
+      {loaded && board ? (
+        <PathProvider value={path}>
+          <ReactFlowProvider>
+            <Canvas key={boardId} />
+          </ReactFlowProvider>
+        </PathProvider>
+      ) : (
+        <div className="center muted">Loading…</div>
+      )}
+      {notice && <div className="notice">{notice}</div>}
+    </div>
+  );
+}
