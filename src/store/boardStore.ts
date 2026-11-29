@@ -16,6 +16,10 @@ interface BoardStore {
   undoStack: Command[];
   redoStack: Command[];
   status: SaveStatus;
+  /** Why the last save failed (shown next to "Not saved"). */
+  saveError: string | null;
+  /** Why the board could not be loaded. */
+  loadError: string | null;
   /** Set when a save found that a note was edited elsewhere. Cleared by the UI. */
   conflictNotice: string | null;
   load(id: string): Promise<void>;
@@ -105,10 +109,15 @@ function onWriteResult(result: WriteResult): void {
   if (result.conflicts.length) saveQueue.enqueue(fix);
 }
 
-export const saveQueue = new SaveQueue(getStore, (status) => useBoardStore.setState({ status }), {
-  onResult: onWriteResult,
-  persist: isOnline() ? createQueuePersist() : undefined,
-});
+export const saveQueue = new SaveQueue(
+  getStore,
+  (status, error) =>
+    useBoardStore.setState({ status, saveError: status === 'error' ? (error ?? null) : null }),
+  {
+    onResult: onWriteResult,
+    persist: isOnline() ? createQueuePersist() : undefined,
+  },
+);
 
 export const useBoardStore = create<BoardStore>((set, get) => ({
   boardId: null,
@@ -118,12 +127,28 @@ export const useBoardStore = create<BoardStore>((set, get) => ({
   undoStack: [],
   redoStack: [],
   status: 'saved',
+  saveError: null,
+  loadError: null,
   conflictNotice: null,
 
   async load(id) {
     await saveQueue.flush();
-    set({ boardId: id, loaded: false, missing: false, state: empty, undoStack: [], redoStack: [] });
-    const data = await getStore().loadBoard(id);
+    set({
+      boardId: id,
+      loaded: false,
+      missing: false,
+      loadError: null,
+      state: empty,
+      undoStack: [],
+      redoStack: [],
+    });
+    let data;
+    try {
+      data = await getStore().loadBoard(id);
+    } catch (e) {
+      if (get().boardId === id) set({ loadError: e instanceof Error ? e.message : String(e) });
+      return;
+    }
     // Ignore a stale response if the user navigated away meanwhile.
     if (get().boardId !== id) return;
     if (!data) {
@@ -140,7 +165,13 @@ export const useBoardStore = create<BoardStore>((set, get) => ({
     if (!id || !get().loaded) return;
     await saveQueue.flush();
     if (saveQueue.hasPending) return; // a save failed: do not overwrite unsent work
-    const data = await getStore().loadBoard(id);
+    // A failed refresh is not worth interrupting the user for; the next focus tries again.
+    let data;
+    try {
+      data = await getStore().loadBoard(id);
+    } catch {
+      return;
+    }
     if (get().boardId !== id || saveQueue.hasPending) return;
     if (!data) {
       set({ missing: true });

@@ -508,3 +508,8 @@ button.danger {
   border-radius: var(--radius);
   padding: 12px 14px;
 }
+.error-banner {
+  background: #fdecee;
+  border-color: #f3b6bf;
+  color: var(--danger);
+}

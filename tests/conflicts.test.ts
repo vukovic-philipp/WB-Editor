@@ -96,3 +96,37 @@ describe('sync results', () => {
     expect(st().conflictNotice).toMatch(/reloaded/);
   });
 });
+
+describe('failures are reported, not swallowed', () => {
+  it('a failed board load sets loadError instead of hanging', async () => {
+    const { store } = await freshBoard();
+    setStore({
+      ...store,
+      loadBoard: async () => Promise.reject(new Error('permission denied for table entry')),
+    });
+    await st().load('any');
+    expect(st().loadError).toBe('permission denied for table entry');
+    expect(st().loaded).toBe(false);
+    // and a retry that works clears it
+    setStore(store);
+    await st().load('any');
+    expect(st().loadError).toBeNull();
+    expect(st().missing).toBe(true);
+  });
+
+  it('a failed save keeps the message for the header', async () => {
+    const { store } = await freshBoard();
+    setStore({
+      ...store,
+      write: async () => Promise.reject(new Error('permission denied for table entry')),
+    });
+    createNote(0, 0);
+    await flush();
+    expect(st().status).toBe('error');
+    expect(st().saveError).toBe('permission denied for table entry');
+    setStore(store);
+    await flush(); // retry succeeds
+    expect(st().status).toBe('saved');
+    expect(st().saveError).toBeNull();
+  });
+});

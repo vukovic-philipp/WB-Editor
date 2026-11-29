@@ -18,22 +18,44 @@ export function HomePage() {
   const [title, setTitle] = useState('');
   const [accent, setAccent] = useState(ACCENTS[0]!);
 
-  const refresh = useCallback(() => void getStore().listWorlds().then(setWorlds), []);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const refresh = useCallback(() => {
+    getStore()
+      .listWorlds()
+      .then((w) => {
+        setWorlds(w);
+        setError(null);
+      })
+      .catch((e: Error) => {
+        setWorlds([]);
+        setError(`Could not load your worlds: ${e.message}`);
+      });
+  }, []);
   useEffect(refresh, [refresh]);
 
   const open = (id: string) => navigate(`/b/${id}`, { state: { path: [id] } satisfies NavState });
 
   async function create() {
     const world = newEntry('board', { title: title.trim() || 'Untitled world', accent });
-    await getStore().write({ entries: { [world.id]: world }, placements: {} });
-    open(world.id);
+    setBusy(true);
+    setError(null);
+    try {
+      await getStore().write({ entries: { [world.id]: world }, placements: {} });
+      open(world.id);
+    } catch (e) {
+      setError(`Could not create the world: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function remove(w: Entry) {
     if (!confirm(`Move “${w.title || 'Untitled world'}” to the trash?`)) return;
     await getStore().write({
       entries: {
-        [w.id]: { ...w, deletedAt: Date.now(), version: w.version + 1, updatedAt: Date.now() },
+        [w.id]: { ...w, deletedAt: Date.now(), updatedAt: Date.now() },
       },
       placements: {},
     });
@@ -50,6 +72,11 @@ export function HomePage() {
           <Link to="/settings">Settings</Link>
         </nav>
       </header>
+      {error && (
+        <div className="banner error-banner" role="alert">
+          {error}
+        </div>
+      )}
       {reminderDays !== null && worlds && worlds.length > 0 && (
         <div className="banner" role="status">
           No backup for {reminderDays} days. <Link to="/settings">Export now</Link>
@@ -104,8 +131,8 @@ export function HomePage() {
               ))}
             </div>
             <div className="row">
-              <button type="submit" className="primary">
-                Create
+              <button type="submit" className="primary" disabled={busy}>
+                {busy ? 'Creating…' : 'Create'}
               </button>
               <button type="button" onClick={() => setCreating(false)}>
                 Cancel

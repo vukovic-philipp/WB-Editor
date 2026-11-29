@@ -20,7 +20,7 @@ export function BoardPage() {
     () => resolvePath(location.state as NavState | null, boardId),
     [location.state, boardId],
   );
-  const { loaded, missing, status } = useBoardStore();
+  const { loaded, missing, status, saveError, loadError } = useBoardStore();
   const board = useBoardStore((s) => s.state.entries[boardId]);
   const notice = useUi((s) => s.notice);
   const [crumbs, setCrumbs] = useState<Record<string, { title: string; accent: string | null }>>(
@@ -55,12 +55,14 @@ export function BoardPage() {
   // Breadcrumb titles of the ancestors (the current board's own title comes from the store).
   useEffect(() => {
     let alive = true;
-    void Promise.all(path.map((id) => getStore().getEntry(id))).then((rows) => {
-      if (!alive) return;
-      const next: typeof crumbs = {};
-      for (const e of rows) if (e) next[e.id] = { title: e.title, accent: e.accent };
-      setCrumbs(next);
-    });
+    Promise.all(path.map((id) => getStore().getEntry(id)))
+      .then((rows) => {
+        if (!alive) return;
+        const next: typeof crumbs = {};
+        for (const e of rows) if (e) next[e.id] = { title: e.title, accent: e.accent };
+        setCrumbs(next);
+      })
+      .catch(() => undefined); // breadcrumbs are cosmetic; the board reports its own load error
     return () => {
       alive = false;
     };
@@ -119,11 +121,23 @@ export function BoardPage() {
             onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
           />
         )}
-        <span className={`status ${status}`} role="status">
+        <span className={`status ${status}`} role="status" title={saveError ?? undefined}>
           {STATUS_TEXT[status]}
         </span>
       </header>
-      {loaded && board ? (
+      {saveError && status === 'error' && (
+        <div className="banner error-banner" role="alert">
+          Could not save: {saveError}. Your changes are kept and will be retried.
+        </div>
+      )}
+      {loadError ? (
+        <div className="center">
+          <p className="error" role="alert">
+            Could not load this board: {loadError}
+          </p>
+          <button onClick={() => void useBoardStore.getState().load(boardId)}>Try again</button>
+        </div>
+      ) : loaded && board ? (
         <PathProvider value={path}>
           <ReactFlowProvider>
             <Canvas key={boardId} />

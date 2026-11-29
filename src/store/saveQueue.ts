@@ -26,7 +26,7 @@ export class SaveQueue {
 
   constructor(
     private readonly getStore: () => Store,
-    private readonly onStatus: (s: SaveStatus) => void,
+    private readonly onStatus: (s: SaveStatus, error?: string) => void,
     private readonly options: SaveQueueOptions = {},
   ) {
     this.delayMs = options.delayMs ?? 1000;
@@ -72,10 +72,10 @@ export class SaveQueue {
       this.options.onResult?.(result);
       this.persist();
       if (!this.pending) this.onStatus('saved');
-    } catch {
+    } catch (e) {
       this.pending = this.pending ? mergePatches(batch, this.pending) : batch;
       this.persist();
-      this.onStatus('error');
+      this.onStatus('error', e instanceof Error ? e.message : String(e));
       this.schedule(this.retryMs);
     }
   }

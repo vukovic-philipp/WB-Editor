@@ -7,6 +7,10 @@ Schema changes are SQL migrations in `migrations/`, applied in filename order.
 - Dashboard: open _SQL Editor_, paste the migration file, run it.
 - CLI: `supabase login`, `supabase link --project-ref <ref>`, `supabase db push`.
 
+Run **both** files, in order: the second one grants the signed-in role access to the tables. Newer
+Supabase projects do not do that automatically, and without it every request fails with
+"permission denied for table ...".
+
 **One-time setup after the first migration:**
 
 1. _Authentication → Sign In / Providers_: turn off **Allow new users to sign up**.
