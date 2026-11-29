@@ -110,4 +110,17 @@ describe('SaveQueue', () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(stored).toBeNull();
   });
+
+  it('saves during nonstop editing instead of waiting for a pause that never comes', async () => {
+    const write = vi.fn(async (p: Patch) => (void p, ok));
+    const { q } = setup(write, { delayMs: 40, maxWaitMs: 100 });
+    // An edit every 20 ms: the 40 ms pause is never reached.
+    for (let i = 0; i < 12; i++) {
+      q.enqueue(patchOf(String(i)));
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(write).toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, 80));
+    expect(write.mock.calls.at(-1)?.[0].entries.same?.title).toBe('11');
+  });
 });

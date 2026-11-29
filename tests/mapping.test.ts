@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { newEntry, newPlacement } from '../src/data/factory';
 import {
   entryFromRow,
@@ -31,5 +31,26 @@ describe('Supabase row mapping', () => {
     const row = placementToRow(p);
     expect(row).toMatchObject({ board_id: 'b', entry_id: 'e', deleted_at: null });
     expect(placementFromRow({ ...row, owner_id: null, version: 1 })).toEqual(p);
+  });
+});
+
+describe('colour column compatibility', () => {
+  it('leaves a null colour out until the server has shown it has the column', async () => {
+    vi.resetModules();
+    const m = await import('../src/data/supabase/mapping');
+    const f = await import('../src/data/factory');
+    const plain = f.newEntry('note');
+    expect(m.entryToRow(plain)).not.toHaveProperty('color');
+    expect(m.entryToRow({ ...plain, color: '#3e63dd' })).toMatchObject({ color: '#3e63dd' });
+
+    m.entryFromRow({ ...m.entryToRow(plain), version: 1, color: null }); // a row from a migrated DB
+    expect(m.entryToRow(plain)).toHaveProperty('color', null); // so clearing a colour works
+  });
+
+  it('ignores an invalid colour coming from the server', async () => {
+    const m = await import('../src/data/supabase/mapping');
+    const f = await import('../src/data/factory');
+    const row = { ...m.entryToRow(f.newEntry('note')), version: 1, color: 'url(evil)' };
+    expect(m.entryFromRow(row).color).toBeNull();
   });
 });

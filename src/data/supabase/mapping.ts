@@ -1,3 +1,4 @@
+import { colorOf } from '../color';
 import type { Entry, EntryType, Placement } from '../types';
 
 export type Row = Record<string, unknown>;
@@ -6,9 +7,17 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 const ms = (s: unknown): number => new Date(s as string).getTime();
 const msOrNull = (s: unknown): number | null => (s ? ms(s) : null);
 
+/**
+ * The `color` column arrives with a later migration. Until a row read from the server shows that
+ * the column exists, a null colour is simply left out, so older databases keep working.
+ */
+let colorColumn = false;
+
 /** Rows sent to the server never carry `owner_id` (set by the database) or `version` (trigger). */
 export function entryToRow(e: Entry): Row {
+  const color = colorOf(e.color);
   return {
+    ...(color !== null || colorColumn ? { color } : {}),
     id: e.id,
     created_at: iso(e.createdAt),
     updated_at: iso(e.updatedAt),
@@ -23,6 +32,7 @@ export function entryToRow(e: Entry): Row {
 }
 
 export function entryFromRow(r: Row): Entry {
+  if ('color' in r) colorColumn = true;
   return {
     id: r.id as string,
     ownerId: (r.owner_id as string | null) ?? null,
@@ -36,6 +46,7 @@ export function entryFromRow(r: Row): Entry {
     tags: (r.tags as string[]) ?? [],
     assetId: (r.asset_id as string | null) ?? null,
     accent: (r.accent as string | null) ?? null,
+    color: colorOf(r.color),
   };
 }
 

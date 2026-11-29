@@ -22,10 +22,13 @@ import {
   deletePlacements,
   duplicatePlacements,
   movePlacements,
+  setColor,
 } from '../store/actions';
 import { useBoardStore } from '../store/boardStore';
 import type { BoardState } from '../data/types';
+import { ColorPicker } from '../ui/ColorPicker';
 import { useUi } from '../ui/uiStore';
+import { colorOf } from '../data/color';
 import { Toolbar } from './Toolbar';
 
 const nodeTypes = { note: NoteCard, image: ImageCard, board: BoardCard };
@@ -58,6 +61,7 @@ export function Canvas() {
   const selectMode = useUi((s) => s.selectMode);
   const setEditing = useUi((s) => s.setEditing);
   const showNotice = useUi((s) => s.showNotice);
+  const boardTint = useBoardStore((s) => colorOf(s.state.entries[s.boardId ?? '']?.color));
   const rf = useReactFlow<CardNode>();
   const navigate = useNavigate();
   const path = useBoardPath();
@@ -124,7 +128,8 @@ export function Canvas() {
   return (
     <div
       ref={wrapRef}
-      className="canvas-wrap"
+      className={`canvas-wrap${boardTint ? ' tinted' : ''}`}
+      style={boardTint ? ({ '--board-tint': boardTint } as React.CSSProperties) : undefined}
       onDragOver={(e) => hasFiles(e) && e.preventDefault()}
       onDrop={(e) => {
         if (!hasFiles(e)) return;
@@ -171,6 +176,16 @@ export function Canvas() {
           {single && singleType === 'board' && (
             <button onClick={() => openBoard(navigate, path, single.data.entryId)}>Open</button>
           )}
+          <ColorPicker
+            label="Colour"
+            value={single ? colorOf(placementsState.entries[single.data.entryId]?.color) : null}
+            onChange={(c) =>
+              setColor(
+                selected.map((n) => n.id),
+                c,
+              )
+            }
+          />
           <button onClick={() => duplicatePlacements(selected.map((n) => n.id))}>Duplicate</button>
           <button
             className="danger"

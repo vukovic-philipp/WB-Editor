@@ -23,13 +23,19 @@ Phase 1 (canvas, nested boards, notes, images, undo, touch) plus:
   (`/trash`), restorable for 30 days back onto its board. Purging is a manual button.
 - **Export / import:** `/settings` exports a ZIP (`data.json` with a schema version, plus all image
   files). Import restores it into an empty account. A reminder shows after 14 days without an export.
+- **Colours:** a world's accent can be any colour (pick one when creating it, change it later in the
+  header). Cards, including boards, can be tinted from the selection bar. Every board has a
+  background tint (header, _Background_). Light, dark or match-system theme in Settings. Tints are
+  mixed with the surface colour, so each colour works in light and dark.
 - **Storage display:** image bytes used out of the 1 GB free plan.
 
 Not yet: file cards, edges and diagrams (phase 3), links, backlinks, tags, search (phase 4).
 
 ## Set up Supabase and Vercel
 
-1. Run `supabase/migrations/*.sql` once (see `supabase/README.md`), disable sign-ups, add your user.
+1. Run every file in `supabase/migrations/` once, in order (see `supabase/README.md`), disable
+   sign-ups, add your user. The last one adds the `color` column; until it is run, colouring a card
+   shows a save error, everything else works.
 2. Put the project URL and the **publishable (anon) key** in `.env.local` (see `.env.example`) and in
    Vercel under _Settings → Environment Variables_. Never the `service_role` key.
 3. Push to `main`; Vercel builds with `npm run build` and serves `dist` (`vercel.json` rewrites all

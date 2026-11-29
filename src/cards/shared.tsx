@@ -1,5 +1,7 @@
 import { NodeResizer, type Node } from '@xyflow/react';
-import { useRef } from 'react';
+import { useRef, type CSSProperties } from 'react';
+import { colorOf } from '../data/color';
+import type { Entry } from '../data/types';
 import { resizePlacement } from '../store/actions';
 import { updateEntry } from '../store/actions';
 
@@ -51,4 +53,12 @@ export function TitleInput({
       }}
     />
   );
+}
+
+/** Class and CSS variable that tint a card with its entry's colour. */
+export function cardColor(entry: Entry | undefined): { className: string; style?: CSSProperties } {
+  const color = colorOf(entry?.color);
+  return color
+    ? { className: ' colored', style: { '--card-color': color } as CSSProperties }
+    : { className: '' };
 }

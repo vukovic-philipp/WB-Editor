@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { getStore, isOnline } from '../data';
+import { getStore } from '../data';
 import { newEntry, newPlacement } from '../data/factory';
 import type { BoardState, Entry, Patch, Placement, WriteResult } from '../data/types';
 import { applyPatch, emptyPatch, rebase, type Command } from './patch';
@@ -115,7 +115,7 @@ export const saveQueue = new SaveQueue(
     useBoardStore.setState({ status, saveError: status === 'error' ? (error ?? null) : null }),
   {
     onResult: onWriteResult,
-    persist: isOnline() ? createQueuePersist() : undefined,
+    persist: createQueuePersist(),
   },
 );
 

@@ -17,6 +17,7 @@ export function newEntry(type: EntryType, init: Partial<Entry> = {}): Entry {
     tags: [],
     assetId: null,
     accent: null,
+    color: null,
     ...init,
   };
 }

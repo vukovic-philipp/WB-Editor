@@ -4,6 +4,7 @@ import { getStore } from '../data';
 import { lastExportAt, markExported } from '../features/backup';
 import { downloadBlob, exportZip, importZip } from '../features/exportImport';
 import { saveQueue } from '../store/boardStore';
+import { useTheme, type ThemeSetting } from '../ui/theme';
 import { signOut, useAuth } from './auth';
 
 const FILE_LIMIT = 1024 ** 3; // free plan: 1 GB of files
@@ -17,6 +18,8 @@ export function formatBytes(n: number): string {
 
 export function SettingsPage() {
   const { email, local } = useAuth();
+  const theme = useTheme((s) => s.theme);
+  const setTheme = useTheme((s) => s.setTheme);
   const navigate = useNavigate();
   const fileRef = useRef<HTMLInputElement>(null);
   const [used, setUsed] = useState<number | null>(null);
@@ -100,6 +103,25 @@ export function SettingsPage() {
               <button onClick={() => void doSignOut()}>Sign out</button>
             </>
           )}
+        </section>
+
+        <section>
+          <h2>Appearance</h2>
+          <div className="row" role="group" aria-label="Theme">
+            {(['auto', 'light', 'dark'] as ThemeSetting[]).map((t) => (
+              <button
+                key={t}
+                aria-pressed={theme === t}
+                className={theme === t ? 'active' : ''}
+                onClick={() => setTheme(t)}
+              >
+                {t === 'auto' ? 'Match system' : t === 'light' ? 'Light' : 'Dark'}
+              </button>
+            ))}
+          </div>
+          <p className="muted small">
+            Colours of worlds, boards and cards are set on the boards themselves.
+          </p>
         </section>
 
         <section>

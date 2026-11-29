@@ -6,7 +6,7 @@ import { useBoardStore } from '../store/boardStore';
 import { updateEntry } from '../store/actions';
 import { useUi } from '../ui/uiStore';
 import { useDoubleActivate } from '../ui/useDoubleActivate';
-import { Resizer, TitleInput, type CardNode } from './shared';
+import { Resizer, TitleInput, cardColor, type CardNode } from './shared';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -56,7 +56,11 @@ export function NoteCard({ id, data, selected }: NodeProps<CardNode>) {
 
   if (!entry) return null;
   return (
-    <div className={`card note${editing ? ' editing' : ''}`} {...activate}>
+    <div
+      className={`card note${editing ? ' editing' : ''}${cardColor(entry).className}`}
+      style={cardColor(entry).style}
+      {...activate}
+    >
       <Resizer selected={selected} placementId={data.placementId} />
       <TitleInput entryId={entry.id} title={entry.title} placeholder="Title" />
       <div className={`note-body${editing ? ' nodrag nowheel nopan' : ''}`}>

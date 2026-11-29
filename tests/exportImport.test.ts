@@ -11,6 +11,7 @@ const bytes = (b: Blob) => b.arrayBuffer().then((a) => Array.from(new Uint8Array
 async function populate(store: Store, worldId: string) {
   const note = newEntry('note', {
     title: 'Lore',
+    color: '#8e4ec6',
     tags: ['a', 'b'],
     content: { type: 'doc', content: [{ type: 'paragraph' }] },
   });
@@ -69,6 +70,25 @@ describe('export and import', () => {
     expect(await bytes(b.thumb)).toEqual(await bytes(a.thumb));
     // And the restored account behaves: the board loads with its card.
     expect(Object.keys((await fresh.loadBoard(world.id))!.placements)).toHaveLength(3);
+  });
+
+  it('keeps colours, and drops anything that is not a plain hex colour', async () => {
+    const { store, world } = await freshBoard();
+    await populate(store, world.id);
+    const zip = await JSZip.loadAsync(await exportZip(store));
+    const data = JSON.parse(await zip.file('data.json')!.async('string'));
+    for (const e of data.entries) {
+      if (e.title === 'Lore') expect(e.color).toBe('#8e4ec6');
+      if (e.title === 'Inside') e.color = 'red; background: url(//evil)';
+    }
+    zip.file('data.json', JSON.stringify(data));
+    const fresh = createLocalStore(`color-${Math.random()}`);
+    await importZip(fresh, await zip.generateAsync({ type: 'blob' }));
+    const titles = Object.fromEntries(
+      (await fresh.listAll()).entries.map((e) => [e.title, e.color]),
+    );
+    expect(titles.Lore).toBe('#8e4ec6');
+    expect(titles.Inside).toBeNull();
   });
 
   it('writes a schema-versioned data.json', async () => {

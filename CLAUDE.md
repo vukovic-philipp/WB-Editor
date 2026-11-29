@@ -13,3 +13,8 @@ features outside the current phase.
 - Removing a card soft-deletes the placement (`deletedAt`), so the trash can restore it. `applyPatch`
   drops rows with `deletedAt` from the board state.
 - No custom server. The service role key and database password never go in the app or in Git.
+- Colours are `#rrggbb` only. Always read them through `colorOf` (storage, backups and the server are
+  not trusted). The `color` column is optional on older databases: see `mapping.ts`.
+- Anything that reads `localStorage` must do so inside a try/catch, including the lookup of
+  `localStorage` itself (it can throw when storage is blocked).
+- The save queue is kept in IndexedDB in every mode and flushes at most 5 s after the first unsent edit.

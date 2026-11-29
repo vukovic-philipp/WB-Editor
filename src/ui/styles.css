@@ -6,6 +6,13 @@
   --line: #e3e3df;
   --accent: #5b6cff;
   --danger: #d1344a;
+  --surface-2: #fafaf8;
+  --image-bg: #ecece8;
+  --banner-bg: #fff7e0;
+  --banner-line: #f0dd9c;
+  --error-bg: #fdecee;
+  --error-line: #f3b6bf;
+  --shadow: rgb(0 0 0 / 8%);
   --radius: 10px;
   --tap: 44px;
   --app-height: 100dvh;
@@ -135,7 +142,7 @@ button.danger {
 .board-title:focus {
   border-color: var(--accent);
   outline: none;
-  background: #fff;
+  background: var(--surface);
 }
 .status {
   margin-left: auto;
@@ -249,7 +256,7 @@ button.danger {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--surface);
   border: 2px solid var(--accent);
 }
 .react-flow__resize-control.handle::after {
@@ -269,7 +276,7 @@ button.danger {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+  box-shadow: 0 1px 3px var(--shadow);
   overflow: hidden;
 }
 .card-title {
@@ -284,7 +291,7 @@ button.danger {
 }
 .card-title:focus {
   outline: none;
-  background: #fafaf8;
+  background: var(--surface-2);
 }
 .note-body {
   flex: 1;
@@ -331,7 +338,7 @@ button.danger {
   place-items: center;
   border-radius: var(--radius);
   overflow: hidden;
-  background: #ecece8;
+  background: var(--image-bg);
 }
 .image-frame img {
   width: 100%;
@@ -375,7 +382,9 @@ button.danger {
   box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
   z-index: 20;
   max-width: calc(100% - 16px);
-  overflow-x: auto;
+  overflow: visible;
+  flex-wrap: wrap;
+  justify-content: center;
 }
 .toolbar {
   bottom: calc(14px + env(safe-area-inset-bottom));
@@ -421,8 +430,8 @@ button.danger {
 }
 .banner {
   padding: 10px 20px;
-  background: #fff7e0;
-  border-bottom: 1px solid #f0dd9c;
+  background: var(--banner-bg);
+  border-bottom: 1px solid var(--banner-line);
   display: flex;
   gap: 10px;
   align-items: center;
@@ -509,7 +518,147 @@ button.danger {
   padding: 12px 14px;
 }
 .error-banner {
-  background: #fdecee;
-  border-color: #f3b6bf;
+  background: var(--error-bg);
+  border-color: var(--error-line);
   color: var(--danger);
+}
+
+/* Dark theme: follows the system unless a theme is chosen in Settings. */
+:root[data-theme='dark'] {
+  --bg: #16171a;
+  --surface: #202226;
+  --text: #e8e9ec;
+  --muted: #9a9ea8;
+  --line: #34373e;
+  --danger: #ff6b7d;
+  --surface-2: #26282d;
+  --image-bg: #2a2d33;
+  --banner-bg: #3a3319;
+  --banner-line: #5c5126;
+  --error-bg: #3d2227;
+  --error-line: #6b333c;
+  --shadow: rgb(0 0 0 / 40%);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #16171a;
+    --surface: #202226;
+    --text: #e8e9ec;
+    --muted: #9a9ea8;
+    --line: #34373e;
+    --danger: #ff6b7d;
+    --surface-2: #26282d;
+    --image-bg: #2a2d33;
+    --banner-bg: #3a3319;
+    --banner-line: #5c5126;
+    --error-bg: #3d2227;
+    --error-line: #6b333c;
+    --shadow: rgb(0 0 0 / 40%);
+    color-scheme: dark;
+  }
+}
+
+/* Colour tints. Mixed with the surface, so every colour works in light and dark. */
+.card.colored {
+  background: color-mix(in srgb, var(--card-color) 16%, var(--surface));
+  border-color: color-mix(in srgb, var(--card-color) 50%, var(--line));
+}
+.card.board {
+  border-top-color: var(--card-color, var(--accent));
+}
+.card.board .board-icon {
+  color: var(--card-color, var(--accent));
+}
+.card.image.colored {
+  background: transparent;
+  border: 0;
+}
+.card.image.colored .image-frame {
+  background: color-mix(in srgb, var(--card-color) 30%, var(--surface));
+  outline: 2px solid color-mix(in srgb, var(--card-color) 70%, transparent);
+  outline-offset: -2px;
+}
+.canvas-wrap.tinted .react-flow {
+  --xy-background-color: color-mix(in srgb, var(--board-tint) 12%, var(--bg));
+  --xy-background-color-default: color-mix(in srgb, var(--board-tint) 12%, var(--bg));
+}
+
+/* Colour picker */
+.color-picker {
+  position: relative;
+}
+.color-picker > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.color-picker .dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: repeating-conic-gradient(var(--line) 0 25%, transparent 0 50%) 0 / 8px 8px;
+}
+.color-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  width: 244px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 8px 24px var(--shadow);
+}
+.action-bar .color-pop {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}
+.color-pop .swatches {
+  display: grid;
+  grid-template-columns: repeat(5, var(--tap));
+  gap: 6px;
+}
+.color-pop .custom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.color-pop input[type='color'],
+.custom-swatch input[type='color'] {
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.custom-swatch {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: conic-gradient(#e5484d, #e5a800, #30a46c, #3e63dd, #8e4ec6, #e5484d);
+}
+.custom-swatch input {
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+}
+.header-colors {
+  display: flex;
+  gap: 6px;
+}
+@media (max-width: 720px) {
+  .header-colors .color-picker > button {
+    font-size: 0;
+    gap: 0;
+    padding: 0;
+  }
 }

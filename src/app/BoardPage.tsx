@@ -5,6 +5,8 @@ import { Canvas } from '../canvas/Canvas';
 import { getStore } from '../data';
 import { updateEntry } from '../store/actions';
 import { saveQueue, useBoardStore } from '../store/boardStore';
+import { colorOf } from '../data/color';
+import { ColorPicker } from '../ui/ColorPicker';
 import { useUi } from '../ui/uiStore';
 import { useShortcuts } from '../ui/useShortcuts';
 import { resolvePath, type NavState } from './nav';
@@ -38,9 +40,12 @@ export function BoardPage() {
     };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);
+    const onHide = () => void saveQueue.flush();
+    window.addEventListener('pagehide', onHide); // Safari: more reliable than visibilitychange
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onVisible);
+      window.removeEventListener('pagehide', onHide);
       void saveQueue.flush();
     };
   }, [boardId]);
@@ -77,7 +82,13 @@ export function BoardPage() {
     return () => window.removeEventListener('beforeunload', warn);
   }, []);
 
-  const accent = crumbs[path[0] ?? '']?.accent ?? board?.accent ?? undefined;
+  // The world's accent colours the whole path. Read it live when the world itself is open,
+  // so a change shows at once.
+  const rootId = path[0] ?? '';
+  const accent =
+    colorOf(rootId === boardId ? board?.accent : crumbs[rootId]?.accent) ??
+    colorOf(board?.accent) ??
+    undefined;
 
   if (loaded && missing) {
     return (
@@ -120,6 +131,23 @@ export function BoardPage() {
             }
             onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
           />
+        )}
+        {board && (
+          <div className="header-colors">
+            <ColorPicker
+              label="Background"
+              value={colorOf(board.color)}
+              onChange={(c) => updateEntry(board.id, { color: c })}
+            />
+            {board.accent !== null && (
+              <ColorPicker
+                label="Accent"
+                allowNone={false}
+                value={colorOf(board.accent)}
+                onChange={(c) => c && updateEntry(board.id, { accent: c })}
+              />
+            )}
+          </div>
         )}
         <span className={`status ${status}`} role="status" title={saveError ?? undefined}>
           {STATUS_TEXT[status]}

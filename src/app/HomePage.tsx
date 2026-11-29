@@ -119,6 +119,18 @@ export function HomePage() {
               aria-label="World name"
             />
             <div className="swatches">
+              <label
+                className={`swatch custom-swatch${ACCENTS.includes(accent) ? '' : ' on'}`}
+                style={{ background: ACCENTS.includes(accent) ? undefined : accent }}
+                title="Custom colour"
+              >
+                <input
+                  type="color"
+                  aria-label="Custom accent colour"
+                  value={accent}
+                  onChange={(e) => setAccent(e.target.value)}
+                />
+              </label>
               {ACCENTS.map((c) => (
                 <button
                   type="button"

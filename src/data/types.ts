@@ -18,8 +18,10 @@ export interface Entry extends Common {
   content: RichText | null;
   tags: string[];
   assetId: string | null;
-  /** Set only on worlds (top-level boards). */
+  /** Set only on worlds (top-level boards): the colour of the whole world. */
   accent: string | null;
+  /** Optional tint of the card. On a board it also tints the board's own background. */
+  color: string | null;
 }
 
 export interface Placement extends Common {

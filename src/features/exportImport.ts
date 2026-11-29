@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import type { Store } from '../data/store';
+import { colorOf } from '../data/color';
 import type { AssetMeta, Entry, EntryType, Placement } from '../data/types';
 
 export const SCHEMA_VERSION = 1;
@@ -82,7 +83,8 @@ function parseEntry(v: unknown): Entry {
     content: isObj(v.content) ? v.content : null,
     tags: Array.isArray(v.tags) ? v.tags.filter((t): t is string => typeof t === 'string') : [],
     assetId: typeof v.assetId === 'string' ? v.assetId : null,
-    accent: typeof v.accent === 'string' ? v.accent : null,
+    accent: typeof v.accent === 'string' ? (colorOf(v.accent) ?? v.accent) : null,
+    color: colorOf(v.color),
   };
 }
 

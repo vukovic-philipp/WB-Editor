@@ -1,4 +1,5 @@
 import { getStore } from '../data';
+import { colorOf } from '../data/color';
 import { newEntry, newId, newPlacement } from '../data/factory';
 import type { AssetRecord, Entry, Patch, Placement } from '../data/types';
 import { processImage } from '../features/images';
@@ -125,16 +126,35 @@ export function resizePlacement(id: string, box: Box): void {
   );
 }
 
-export function updateEntry(
-  id: string,
-  changes: Partial<Pick<Entry, 'title' | 'content' | 'tags'>>,
-): void {
+export type EntryChanges = Partial<Pick<Entry, 'title' | 'content' | 'tags' | 'accent' | 'color'>>;
+
+export function updateEntry(id: string, changes: EntryChanges): void {
   const { state, commit } = ctx();
   const e = state.entries[id];
   if (!e) return;
+  const next: EntryChanges = { ...changes };
+  if ('color' in next) next.color = colorOf(next.color);
+  // Only a world has an accent, and it must stay a real colour.
+  if ('accent' in next) {
+    const accent = colorOf(next.accent);
+    if (e.accent === null || accent === null) delete next.accent;
+    else next.accent = accent;
+  }
   commit(
-    makeCommand('Edit', state, { entries: { [id]: touch({ ...e, ...changes }) }, placements: {} }),
+    makeCommand('Edit', state, { entries: { [id]: touch({ ...e, ...next }) }, placements: {} }),
   );
+}
+
+/** Tints the entries behind the given cards. One undo step. `null` clears the tint. */
+export function setColor(placementIds: string[], color: string | null): void {
+  const { state, commit } = ctx();
+  const next = colorOf(color);
+  const after = emptyPatch();
+  for (const id of placementIds) {
+    const e = state.entries[state.placements[id]?.entryId ?? ''];
+    if (e && colorOf(e.color) !== next) after.entries[e.id] = touch({ ...e, color: next });
+  }
+  if (Object.keys(after.entries).length) commit(makeCommand('Colour', state, after));
 }
 
 /**
