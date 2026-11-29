@@ -53,7 +53,7 @@ describe('board actions, undo and persistence', () => {
     expect(st().state.placements[a]).toMatchObject({ x: 0, y: 0 });
   });
 
-  it('resizes and edits, bumping the version', async () => {
+  it('resizes and edits; the version is only ever set by the database', async () => {
     await freshBoard();
     const pid = createNote(0, 0);
     resizePlacement(pid, { x: 1, y: 2, width: 300, height: 200 });
@@ -62,11 +62,11 @@ describe('board actions, undo and persistence', () => {
       y: 2,
       width: 300,
       height: 200,
-      version: 2,
+      version: 1,
     });
     const eid = st().state.placements[pid]!.entryId;
     updateEntry(eid, { title: 'Hello' });
-    expect(st().state.entries[eid]).toMatchObject({ title: 'Hello', version: 2 });
+    expect(st().state.entries[eid]).toMatchObject({ title: 'Hello', version: 1 });
   });
 
   it('deleting the last placement trashes the entry; undo restores both', async () => {
@@ -75,26 +75,46 @@ describe('board actions, undo and persistence', () => {
     const eid = st().state.placements[pid]!.entryId;
     await deletePlacements([pid]);
     expect(st().state.placements[pid]).toBeUndefined();
-    expect(st().state.entries[eid]?.deletedAt).not.toBeNull();
+    expect(st().state.entries[eid]).toBeUndefined(); // in the trash, off the board
     await flush();
     expect((await store.getEntry(eid))?.deletedAt).not.toBeNull();
 
     st().undo();
     await flush();
     expect(st().state.entries[eid]?.deletedAt).toBeNull();
+    expect(st().state.placements[pid]).toBeDefined();
     expect((await store.loadBoard(world.id))!.placements[pid]).toBeDefined();
   });
 
+  it('soft-deletes the placement so a restore from the trash brings it back in place', async () => {
+    const { store, world } = await freshBoard();
+    const pid = createNote(7, 9);
+    const eid = st().state.placements[pid]!.entryId;
+    await deletePlacements([pid]);
+    await flush();
+    const all = await store.listAll();
+    expect(all.placements.find((p) => p.id === pid)?.deletedAt).not.toBeNull();
+    expect(Object.keys((await store.loadBoard(world.id))!.placements)).toHaveLength(0);
+    expect((await store.listTrash()).map((e) => e.id)).toEqual([eid]);
+
+    await store.restoreEntry(eid);
+    const back = (await store.loadBoard(world.id))!;
+    expect(back.placements[pid]).toMatchObject({ x: 7, y: 9, deletedAt: null });
+    expect(await store.listTrash()).toHaveLength(0);
+  });
+
   it('keeps an entry that still appears elsewhere', async () => {
-    await freshBoard();
+    const { store } = await freshBoard();
     const pid = createBoardCard(0, 0);
     const [copy] = duplicatePlacements([pid]);
     const eid = st().state.placements[pid]!.entryId;
     expect(st().state.placements[copy!]!.entryId).toBe(eid); // boards are shared, not copied
     await deletePlacements([pid]);
-    expect(st().state.entries[eid]?.deletedAt).toBeNull();
+    expect(st().state.entries[eid]).toBeDefined(); // still on the board via the copy
     await deletePlacements([copy!]);
-    expect(st().state.entries[eid]?.deletedAt).not.toBeNull();
+    expect(st().state.entries[eid]).toBeUndefined();
+    await flush();
+    expect((await store.getEntry(eid))?.deletedAt).not.toBeNull();
   });
 
   it('duplicating a note copies the entry', async () => {

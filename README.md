@@ -1,39 +1,49 @@
 # WB-Editor
 
 A private web app for worldbuilding: nested noteboards holding notes, images, files, mindmaps and
-flowcharts, synced across PCs and an iPad. Design: *Worldbuilding Board – Software Design Document*.
+flowcharts, synced across PCs and an iPad. Design: _Worldbuilding Board – Software Design Document_.
 
 Stack: Vite, React, TypeScript (strict), React Router, React Flow (`@xyflow/react`), Zustand, Tiptap,
 Dexie (phase 1 storage). Supabase and Vercel arrive in phase 2.
 
-## Status: phase 1 (canvas, local storage)
+## Status: phase 2 (online)
 
-Done:
+Phase 1 (canvas, nested boards, notes, images, undo, touch) plus:
 
-- Worlds (top-level boards) on a home screen, with one accent colour each.
-- Boards at `/b/:boardId`, nested to any depth, with breadcrumbs that follow the path you navigated.
-- Cards: notes (Tiptap rich text), images (resized to 2560 px, 400 px thumbnail, JPEG or PNG if
-  transparent), boards. Create, move, resize, duplicate, multi-select, delete. Paste or drop images.
-- Undo and redo per board session (one step per drag or edit).
-- Save queue with a Saving / Saved / Not saved indicator, retry on failure, warning before closing
-  with unsent changes.
-- Removing a card removes that placement; an entry with no placements left goes to the trash
-  (hidden for now, there is no trash screen yet).
-- Touch: pinch zoom, one-finger pan, double-tap, a Select mode for box selection, an action bar with
-  Edit / Open / Duplicate / Delete, 44 px targets, viewport tracking so the keyboard does not cover
-  the page, web app manifest.
+- **Auth:** one email and password account, sign-ups disabled. Nothing renders without a session.
+- **Supabase `Store`:** Postgres with Row Level Security on every table, a private storage bucket,
+  signed image URLs. Without `VITE_SUPABASE_*` the app falls back to a browser-only store (local mode).
+- **Sync:** edits show instantly and are saved about 1 second after you pause. The queue is kept in
+  IndexedDB, so unsent changes survive a reload, and it is flushed when the page is hidden. The board
+  is refetched when the app regains focus.
+- **Conflicts:** an update must match the row's `version` (a database trigger increments it). If a
+  note was changed on another device, the server copy wins and your unsent text is kept as a
+  "(conflict copy)" note next to it.
+- **Trash:** removing a card removes that placement; an entry with none left goes to the trash
+  (`/trash`), restorable for 30 days back onto its board. Purging is a manual button.
+- **Export / import:** `/settings` exports a ZIP (`data.json` with a schema version, plus all image
+  files). Import restores it into an empty account. A reminder shows after 14 days without an export.
+- **Storage display:** image bytes used out of the 1 GB free plan.
 
-Not yet: trash screen, file cards, edges and diagrams (phase 3), links, backlinks, tags, search
-(phase 4), auth, Supabase, export and import (phase 2).
+Not yet: file cards, edges and diagrams (phase 3), links, backlinks, tags, search (phase 4).
 
-Phase 1 data lives only in this browser. Treat it as test data (Safari can evict it).
+## Set up Supabase and Vercel
+
+1. Run `supabase/migrations/*.sql` once (see `supabase/README.md`), disable sign-ups, add your user.
+2. Put the project URL and the **publishable (anon) key** in `.env.local` (see `.env.example`) and in
+   Vercel under _Settings → Environment Variables_. Never the `service_role` key.
+3. Push to `main`; Vercel builds with `npm run build` and serves `dist` (`vercel.json` rewrites all
+   routes to `index.html`, so board links survive a reload).
+
+Only one Supabase project exists, so preview deployments and local development also talk to the
+production data. Sign-in is still required, but treat unmerged code with care, and export first.
 
 ## Develop
 
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # Vitest
+npm test           # Vitest (the RLS test is skipped unless RLS_* variables are set)
 npm run lint
 npm run build      # type check + production build
 ```
@@ -46,12 +56,13 @@ src/
   canvas/     React Flow wrapper, toolbar, selection bar
   cards/      note, image, board
   store/      Zustand board store, actions (undo commands), patch, save queue
-  data/       Store interface, local/ (Dexie), later supabase/
-  features/   image processing; later search, links, export, layout
+  data/       Store interface; local/ (Dexie) and supabase/
+  features/   image processing, export/import, backup reminder; later search, links, layout
   ui/         styles, hooks
+supabase/migrations/   SQL schema, RLS, storage bucket
 tests/
 ```
 
 All data access goes through the `Store` interface in `src/data/store.ts`. Every change is a `Patch`
 (puts and deletes of entries and placements). The same patch drives the UI, undo, the save queue and
-storage, so phase 2 only needs a Supabase implementation of `Store`.
+storage, so the local and Supabase stores are interchangeable.

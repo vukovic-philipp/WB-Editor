@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newEntry, newPlacement } from '../src/data/factory';
-import { applyPatch, emptyPatch, makeCommand, mergePatches } from '../src/store/patch';
+import { applyPatch, emptyPatch, makeCommand, mergePatches, rebase } from '../src/store/patch';
 
 describe('patch', () => {
   const e = newEntry('note', { title: 'a' });
@@ -29,5 +29,18 @@ describe('patch', () => {
     const a = { ...emptyPatch(), entries: { x: null } };
     const b = { ...emptyPatch(), entries: { x: e } };
     expect(mergePatches(a, b).entries.x).toBe(e);
+  });
+
+  it('rebase moves snapshots to the newest known server version', () => {
+    const old = { ...e, version: 1 };
+    const patch = {
+      entries: { [e.id]: old, other: null },
+      placements: { [p.id]: { ...p, version: 4 } },
+    };
+    const out = rebase(patch, (id) => (id === e.id ? 7 : undefined));
+    expect(out.entries[e.id]?.version).toBe(7);
+    expect(out.entries.other).toBeNull();
+    expect(out.placements[p.id]?.version).toBe(4); // unknown: keep the snapshot's
+    expect(old.version).toBe(1); // input untouched
   });
 });

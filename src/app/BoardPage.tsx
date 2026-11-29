@@ -31,16 +31,26 @@ export function BoardPage() {
   useEffect(() => {
     void useBoardStore.getState().load(boardId);
     useUi.getState().setEditing(null);
-    // Flush unsent changes when the page is hidden. (Refetch on focus arrives with sync in phase 2.)
+    // Send unsent changes when the page is hidden; refetch the board when it comes back.
     const onVisible = () => {
       if (document.visibilityState === 'hidden') void saveQueue.flush();
+      else if (!useUi.getState().editingId) void useBoardStore.getState().refresh();
     };
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
       void saveQueue.flush();
     };
   }, [boardId]);
+
+  const conflictNotice = useBoardStore((s) => s.conflictNotice);
+  useEffect(() => {
+    if (!conflictNotice) return;
+    useUi.getState().showNotice(conflictNotice);
+    useBoardStore.setState({ conflictNotice: null });
+  }, [conflictNotice]);
 
   // Breadcrumb titles of the ancestors (the current board's own title comes from the store).
   useEffect(() => {

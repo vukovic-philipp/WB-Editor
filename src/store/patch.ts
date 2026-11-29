@@ -2,15 +2,19 @@ import type { BoardState, Patch } from '../data/types';
 
 export const emptyPatch = (): Patch => ({ entries: {}, placements: {} });
 
+/**
+ * The state only holds what is on the board. A row with `deletedAt` set is in the trash: it is
+ * written to storage but leaves the state, exactly as if it had been hard-deleted.
+ */
 export function applyPatch(state: BoardState, patch: Patch): BoardState {
   const entries = { ...state.entries };
   for (const [id, v] of Object.entries(patch.entries)) {
-    if (v) entries[id] = v;
+    if (v && v.deletedAt === null) entries[id] = v;
     else delete entries[id];
   }
   const placements = { ...state.placements };
   for (const [id, v] of Object.entries(patch.placements)) {
-    if (v) placements[id] = v;
+    if (v && v.deletedAt === null) placements[id] = v;
     else delete placements[id];
   }
   return { entries, placements };
@@ -41,4 +45,17 @@ export function makeCommand(label: string, state: BoardState, after: Patch): Com
 
 export function isEmptyPatch(p: Patch): boolean {
   return Object.keys(p.entries).length === 0 && Object.keys(p.placements).length === 0;
+}
+
+/**
+ * Snapshots in the undo stack carry the versions they were taken at. Before re-applying one,
+ * bring each row up to the newest server version we know, or the save would look like a conflict.
+ */
+export function rebase(patch: Patch, known: (id: string) => number | undefined): Patch {
+  const out = emptyPatch();
+  for (const [id, v] of Object.entries(patch.entries))
+    out.entries[id] = v ? { ...v, version: known(id) ?? v.version } : null;
+  for (const [id, v] of Object.entries(patch.placements))
+    out.placements[id] = v ? { ...v, version: known(id) ?? v.version } : null;
+  return out;
 }

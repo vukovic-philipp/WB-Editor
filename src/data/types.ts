@@ -32,13 +32,14 @@ export interface Placement extends Common {
   z: number;
 }
 
-export interface AssetRecord {
+export interface AssetMeta {
   id: string;
   filename: string;
   mime: string;
   bytes: number;
-  width: number;
-  height: number;
+}
+
+export interface AssetRecord extends AssetMeta {
   blob: Blob;
   thumb: Blob;
 }
@@ -55,3 +56,25 @@ export interface Patch {
 }
 
 export const isWorld = (e: Entry): boolean => e.type === 'board' && e.accent !== null;
+
+/** A row changed on the server since this client last saw it. */
+export interface Conflict {
+  kind: 'entry' | 'placement';
+  id: string;
+  local: Entry | Placement;
+  server: Entry | Placement;
+}
+
+export interface WriteResult {
+  /** New server versions of rows that were written. */
+  versions: Record<string, number>;
+  /** Rows that were NOT written because the server copy is newer. */
+  conflicts: Conflict[];
+}
+
+/** Everything in the account, trashed rows included. */
+export interface AllData {
+  entries: Entry[];
+  placements: Placement[];
+  assets: AssetMeta[];
+}

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { backupReminderDays } from '../features/backup';
+import { useAuth } from './auth';
 import { getStore } from '../data';
 import { newEntry } from '../data/factory';
 import type { Entry } from '../data/types';
@@ -9,6 +11,8 @@ const ACCENTS = ['#5b6cff', '#ff8a5b', '#1fa37a', '#d9486b', '#8a5bff', '#d99a00
 
 export function HomePage() {
   const navigate = useNavigate();
+  const { local } = useAuth();
+  const reminderDays = backupReminderDays();
   const [worlds, setWorlds] = useState<Entry[] | null>(null);
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState('');
@@ -40,8 +44,17 @@ export function HomePage() {
     <div className="page home">
       <header className="topbar">
         <h1>WB-Editor</h1>
-        <span className="muted small">Phase 1 · data lives in this browser only</span>
+        {local && <span className="muted small">Local mode · data lives in this browser only</span>}
+        <nav className="top-links">
+          <Link to="/trash">Trash</Link>
+          <Link to="/settings">Settings</Link>
+        </nav>
       </header>
+      {reminderDays !== null && worlds && worlds.length > 0 && (
+        <div className="banner" role="status">
+          No backup for {reminderDays} days. <Link to="/settings">Export now</Link>
+        </div>
+      )}
       <main className="worlds">
         {worlds?.map((w) => (
           <div

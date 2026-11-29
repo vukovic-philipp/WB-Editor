@@ -400,3 +400,111 @@ button.danger {
   border-radius: var(--radius);
   z-index: 50;
 }
+
+/* Phase 2 */
+.top-links {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+}
+.top-links a,
+.panel a {
+  display: inline-grid;
+  place-items: center;
+  min-height: var(--tap);
+  padding: 0 12px;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  text-decoration: none;
+  background: var(--surface);
+}
+.banner {
+  padding: 10px 20px;
+  background: #fff7e0;
+  border-bottom: 1px solid #f0dd9c;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.banner a {
+  color: var(--text);
+  font-weight: 600;
+}
+.login {
+  width: min(360px, calc(100% - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 24px;
+}
+.login h1 {
+  margin: 0;
+  font-size: 22px;
+}
+.login label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.login input {
+  min-height: var(--tap);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0 10px;
+  font-size: 16px;
+  color: var(--text);
+}
+.error {
+  color: var(--danger);
+  margin: 0;
+}
+.panel {
+  padding: 20px;
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.panel h2 {
+  font-size: 16px;
+  margin: 0 0 8px;
+}
+.panel section {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+.panel progress {
+  width: 100%;
+  height: 10px;
+}
+.trash-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.trash-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}

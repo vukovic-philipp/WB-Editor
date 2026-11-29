@@ -1,24 +1,37 @@
 import type { Store } from '../data/store';
-import type { Patch } from '../data/types';
+import type { Patch, WriteResult } from '../data/types';
 import { isEmptyPatch, mergePatches } from './patch';
+import type { QueuePersist } from './queuePersist';
 
 export type SaveStatus = 'saved' | 'saving' | 'error';
 
+export interface SaveQueueOptions {
+  delayMs?: number;
+  retryMs?: number;
+  onResult?: (result: WriteResult) => void;
+  persist?: QueuePersist;
+}
+
 /**
  * Changes appear in the UI instantly; writes are batched and sent after editing pauses.
- * On failure the batch is kept and retried.
+ * On failure the batch is kept and retried. With `persist`, unsent changes survive a reload.
  */
 export class SaveQueue {
   private pending: Patch | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private chain: Promise<void> = Promise.resolve();
+  private persistChain: Promise<void> = Promise.resolve();
+  private readonly delayMs: number;
+  private readonly retryMs: number;
 
   constructor(
     private readonly getStore: () => Store,
     private readonly onStatus: (s: SaveStatus) => void,
-    private readonly delayMs = 1000,
-    private readonly retryMs = 3000,
-  ) {}
+    private readonly options: SaveQueueOptions = {},
+  ) {
+    this.delayMs = options.delayMs ?? 1000;
+    this.retryMs = options.retryMs ?? 3000;
+  }
 
   get hasPending(): boolean {
     return this.pending !== null;
@@ -27,8 +40,19 @@ export class SaveQueue {
   enqueue(patch: Patch): void {
     if (isEmptyPatch(patch)) return;
     this.pending = this.pending ? mergePatches(this.pending, patch) : patch;
+    this.persist();
     this.onStatus('saving');
     this.schedule(this.delayMs);
+  }
+
+  /** Loads changes left over from an earlier session and sends them. */
+  async restore(): Promise<void> {
+    const saved = await this.options.persist?.load();
+    if (!saved || isEmptyPatch(saved)) return;
+    // Anything enqueued since this session started is newer than what was saved.
+    this.pending = this.pending ? mergePatches(saved, this.pending) : saved;
+    this.onStatus('saving');
+    await this.flush();
   }
 
   flush(): Promise<void> {
@@ -42,13 +66,38 @@ export class SaveQueue {
     if (!batch) return;
     this.pending = null;
     try {
-      await this.getStore().write(batch);
+      const result = await this.getStore().write(batch);
+      // Edits made while this write was in flight were built on the old versions.
+      this.rebasePending(result.versions);
+      this.options.onResult?.(result);
+      this.persist();
       if (!this.pending) this.onStatus('saved');
     } catch {
       this.pending = this.pending ? mergePatches(batch, this.pending) : batch;
+      this.persist();
       this.onStatus('error');
       this.schedule(this.retryMs);
     }
+  }
+
+  private rebasePending(versions: Record<string, number>): void {
+    const p = this.pending;
+    if (!p) return;
+    for (const [id, v] of Object.entries(p.entries)) {
+      const nv = versions[id];
+      if (v && nv !== undefined) p.entries[id] = { ...v, version: nv };
+    }
+    for (const [id, v] of Object.entries(p.placements)) {
+      const nv = versions[id];
+      if (v && nv !== undefined) p.placements[id] = { ...v, version: nv };
+    }
+  }
+
+  private persist(): void {
+    const persist = this.options.persist;
+    if (!persist) return;
+    const snapshot = this.pending;
+    this.persistChain = this.persistChain.then(() => persist.save(snapshot)).catch(() => undefined);
   }
 
   private schedule(ms: number): void {

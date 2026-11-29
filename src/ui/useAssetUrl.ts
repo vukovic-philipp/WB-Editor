@@ -1,30 +1,22 @@
 import { useEffect, useState } from 'react';
 import { getStore } from '../data';
 
-const cache = new Map<string, string>();
-
-/** Object URL for an image asset. Thumbnail unless `full` is set. */
+/** URL for showing an image asset. Thumbnail unless `full` is set. */
 export function useAssetUrl(assetId: string | null, full: boolean): string | null {
-  const key = assetId ? `${assetId}:${full ? 'full' : 'thumb'}` : null;
-  const [url, setUrl] = useState<string | null>(key ? (cache.get(key) ?? null) : null);
+  const [state, setState] = useState<{ key: string; url: string | null } | null>(null);
+  const key = assetId ? `${assetId}:${full}` : null;
 
   useEffect(() => {
-    if (!key || !assetId) return setUrl(null);
-    const hit = cache.get(key);
-    if (hit) return setUrl(hit);
+    if (!assetId || !key) return;
     let alive = true;
     void getStore()
-      .getAsset(assetId)
-      .then((a) => {
-        if (!a || !alive) return;
-        const u = URL.createObjectURL(full ? a.blob : a.thumb);
-        cache.set(key, u);
-        setUrl(u);
-      });
+      .getAssetUrl(assetId, !full)
+      .then((url) => alive && setState({ key, url }))
+      .catch(() => alive && setState({ key, url: null }));
     return () => {
       alive = false;
     };
-  }, [key, assetId, full]);
+  }, [assetId, full, key]);
 
-  return url;
+  return state && state.key === key ? state.url : null;
 }

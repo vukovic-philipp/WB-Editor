@@ -19,8 +19,9 @@ function ctx() {
   return { boardId: s.boardId, state: s.state, commit: s.commit };
 }
 
-function touch<T extends { version: number; updatedAt: number }>(v: T): T {
-  return { ...v, version: v.version + 1, updatedAt: Date.now() };
+/** `version` is the last server version we saw; only the database increments it. */
+function touch<T extends { updatedAt: number }>(v: T): T {
+  return { ...v, updatedAt: Date.now() };
 }
 
 /** Returns the id of the new placement. */
@@ -67,8 +68,6 @@ export async function addImage(file: File, x: number, y: number): Promise<string
     filename: file.name,
     mime: img.mime,
     bytes: img.blob.size,
-    width: img.width,
-    height: img.height,
     blob: img.blob,
     thumb: img.thumb,
   };
@@ -149,7 +148,8 @@ export async function deletePlacements(ids: string[]): Promise<void> {
   for (const id of ids) {
     const p = state.placements[id];
     if (!p) continue;
-    after.placements[id] = null;
+    // Soft delete: the placement comes back if the entry is restored from the trash.
+    after.placements[id] = { ...touch(p), deletedAt: Date.now() };
     removedPerEntry.set(p.entryId, (removedPerEntry.get(p.entryId) ?? 0) + 1);
   }
   const now = Date.now();

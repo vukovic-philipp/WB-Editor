@@ -1,13 +1,18 @@
 import type { Store } from './store';
 import { createLocalStore } from './local/localStore';
+import { createSupabaseStore } from './supabase/supabaseStore';
+import { supabase } from './supabase/client';
 
 let current: Store | null = null;
 
+/** Supabase when configured, otherwise the browser-only store (no login needed). */
 export function getStore(): Store {
-  return (current ??= createLocalStore());
+  return (current ??= supabase ? createSupabaseStore(supabase) : createLocalStore());
 }
 
-/** For tests, and for swapping in the Supabase store in phase 2. */
+/** For tests. */
 export function setStore(store: Store): void {
   current = store;
 }
+
+export const isOnline = (): boolean => supabase !== null;
