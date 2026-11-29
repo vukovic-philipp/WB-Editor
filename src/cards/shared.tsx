@@ -1,15 +1,21 @@
-import { NodeResizer, type Node } from '@xyflow/react';
-import { useRef, type CSSProperties } from 'react';
+import { Handle, NodeResizer, Position, type Node } from '@xyflow/react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import { colorOf } from '../data/color';
 import type { Entry } from '../data/types';
-import { resizePlacement } from '../store/actions';
-import { updateEntry } from '../store/actions';
+import {
+  addMindmapChild,
+  addMindmapSibling,
+  isMindmapCard,
+  resizePlacement,
+  updateEntry,
+} from '../store/actions';
+import { useUi } from '../ui/uiStore';
 
 export interface CardData extends Record<string, unknown> {
   placementId: string;
   entryId: string;
 }
-export type CardNode = Node<CardData, 'note' | 'image' | 'board'>;
+export type CardNode = Node<CardData, 'note' | 'image' | 'board' | 'file'>;
 
 export function Resizer({ selected, placementId }: { selected: boolean; placementId: string }) {
   return (
@@ -24,21 +30,69 @@ export function Resizer({ selected, placementId }: { selected: boolean; placemen
   );
 }
 
-/** Title field that commits on blur or Enter. Remounts when the stored title changes (undo). */
+/**
+ * Connection points on every side. Connections attach to the card as a whole (the line is drawn
+ * between the card borders), so which handle you drag from does not matter.
+ */
+export function Handles() {
+  return (
+    <>
+      {/* Card-sized drop target, live only while a connection is being dragged (see the CSS), so
+          you can drop anywhere on a card rather than having to hit one of its small handles. */}
+      <Handle
+        id="drop"
+        type="target"
+        position={Position.Top}
+        className="wb-drop"
+        isConnectableStart={false}
+      />
+      {([Position.Top, Position.Right, Position.Bottom, Position.Left] as const).map((pos) => (
+        <Handle key={pos} id={pos} type="source" position={pos} className="wb-handle" />
+      ))}
+    </>
+  );
+}
+
+/**
+ * Title field. Commits on blur or Enter. Remounts when the stored title changes (undo).
+ * Mindmap keys: Tab adds a child card; Enter, on a card that is part of a mindmap, adds a sibling.
+ */
 export function TitleInput({
   entryId,
   title,
   placeholder,
+  placementId,
 }: {
   entryId: string;
   title: string;
   placeholder: string;
+  placementId?: string;
 }) {
   const ref = useRef<HTMLInputElement>(null);
+  const focusId = useUi((s) => s.titleFocusId);
+
+  // New mindmap cards ask for the cursor.
+  useEffect(() => {
+    if (placementId && focusId === placementId) {
+      ref.current?.focus();
+      ref.current?.select();
+      useUi.getState().setTitleFocus(null);
+    }
+  }, [focusId, placementId]);
+
   const commit = () => {
     const v = ref.current?.value ?? title;
     if (v !== title) updateEntry(entryId, { title: v });
   };
+
+  const branch = (make: (id: string) => string | null) => {
+    if (!placementId) return false;
+    commit();
+    const created = make(placementId);
+    if (created) useUi.getState().setTitleFocus(created);
+    return created !== null;
+  };
+
   return (
     <input
       key={title}
@@ -48,8 +102,18 @@ export function TitleInput({
       placeholder={placeholder}
       onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur();
         e.stopPropagation();
+        if (e.key === 'Tab' && !e.shiftKey) {
+          e.preventDefault();
+          branch(addMindmapChild);
+        } else if (e.key === 'Enter') {
+          if (placementId && isMindmapCard(placementId)) {
+            e.preventDefault();
+            branch(addMindmapSibling);
+          } else {
+            e.currentTarget.blur();
+          }
+        }
       }}
     />
   );

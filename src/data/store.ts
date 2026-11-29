@@ -1,4 +1,12 @@
-import type { AllData, AssetRecord, BoardState, Entry, Patch, WriteResult } from './types';
+import type {
+  AllData,
+  AssetRecord,
+  BoardState,
+  Entry,
+  Patch,
+  Placement,
+  WriteResult,
+} from './types';
 
 export interface BoardData extends BoardState {
   boardId: string;
@@ -18,10 +26,17 @@ export interface Store {
   write(patch: Patch): Promise<WriteResult>;
   /** Live placements of an entry (trashed placements do not count). */
   countPlacements(entryId: string): Promise<number>;
+  /** Where an entry appears. Used by the inspector, links and search results. */
+  listPlacementsOfEntry(entryId: string): Promise<Placement[]>;
+  /** Every live entry, for search and `[[` links. */
+  listEntries(): Promise<Entry[]>;
 
   putAsset(asset: AssetRecord): Promise<void>;
-  /** Short-lived URL for showing an image. */
-  getAssetUrl(id: string, thumb: boolean): Promise<string | null>;
+  /**
+   * Short-lived URL. With `download`, the file is served as an attachment under that name and is
+   * never shown inline, so uploaded HTML or SVG cannot run.
+   */
+  getAssetUrl(id: string, thumb: boolean, download?: string): Promise<string | null>;
   /** Full download, used by export. */
   getAsset(id: string): Promise<AssetRecord | undefined>;
 

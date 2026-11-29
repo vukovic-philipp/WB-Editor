@@ -1,5 +1,5 @@
 import { colorOf } from '../color';
-import type { Entry, EntryType, Placement } from '../types';
+import type { Edge, EdgeKind, Entry, EntryType, Placement } from '../types';
 
 export type Row = Record<string, unknown>;
 
@@ -81,5 +81,35 @@ export function placementFromRow(r: Row): Placement {
     width: r.width as number,
     height: r.height as number,
     z: r.z as number,
+  };
+}
+
+export function edgeToRow(e: Edge): Row {
+  return {
+    id: e.id,
+    created_at: iso(e.createdAt),
+    updated_at: iso(e.updatedAt),
+    deleted_at: e.deletedAt === null ? null : iso(e.deletedAt),
+    board_id: e.boardId,
+    from_placement: e.fromPlacement,
+    to_placement: e.toPlacement,
+    label: e.label,
+    kind: e.kind,
+  };
+}
+
+export function edgeFromRow(r: Row): Edge {
+  return {
+    id: r.id as string,
+    ownerId: (r.owner_id as string | null) ?? null,
+    version: r.version as number,
+    createdAt: ms(r.created_at),
+    updatedAt: ms(r.updated_at),
+    deletedAt: msOrNull(r.deleted_at),
+    boardId: r.board_id as string,
+    fromPlacement: r.from_placement as string,
+    toPlacement: r.to_placement as string,
+    label: (r.label as string) ?? '',
+    kind: r.kind as EdgeKind,
   };
 }

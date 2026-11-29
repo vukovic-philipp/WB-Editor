@@ -79,8 +79,12 @@ describe('sync results', () => {
     const server = { ...mine, x: 555, version: 4 };
     st().commit({
       label: 'x',
-      before: { entries: {}, placements: { [pid]: st().state.placements[pid]! } },
-      after: { entries: {}, placements: { [pid]: mine } },
+      before: {
+        entries: {},
+        placements: { [pid]: st().state.placements[pid]! },
+        edges: {},
+      },
+      after: { entries: {}, placements: { [pid]: mine }, edges: {} },
     });
     let once = true;
     setStore({

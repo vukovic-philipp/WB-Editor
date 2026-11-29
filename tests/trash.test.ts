@@ -19,8 +19,13 @@ describe('trash', () => {
           newPlacement(world.id, shared.id), // also on the world
         ].map((p) => [p.id, p]),
       ),
+      edges: {},
     });
-    await store.write({ entries: { [sub.id]: { ...sub, deletedAt: Date.now() } }, placements: {} });
+    await store.write({
+      entries: { [sub.id]: { ...sub, deletedAt: Date.now() } },
+      placements: {},
+      edges: {},
+    });
     await store.purgeEntry(sub.id);
 
     expect(await store.getEntry(sub.id)).toBeUndefined();
@@ -49,6 +54,7 @@ describe('trash', () => {
         p1: newPlacement(world.id, one.id, { id: 'p1' }),
         p2: newPlacement(world.id, two.id, { id: 'p2' }),
       },
+      edges: {},
     });
     await store.purgeEntry(one.id);
     expect(await store.getAsset('a1')).toBeDefined();

@@ -12,7 +12,7 @@ export async function freshBoard(): Promise<{ store: Store; world: Entry }> {
   const store = createLocalStore(`test-${++n}-${Math.random()}`);
   setStore(store);
   const world = newEntry('board', { title: 'World', accent: '#5b6cff' });
-  await store.write({ entries: { [world.id]: world }, placements: {} });
+  await store.write({ entries: { [world.id]: world }, placements: {}, edges: {} });
   await useBoardStore.getState().load(world.id);
   return { store, world };
 }

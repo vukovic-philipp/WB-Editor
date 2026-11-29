@@ -9,7 +9,7 @@ const ok: WriteResult = { versions: {}, conflicts: [] };
 
 const patchOf = (title: string, version = 1) => {
   const e = newEntry('note', { id: 'same', title, version });
-  return { entries: { [e.id]: e }, placements: {} } satisfies Patch;
+  return { entries: { [e.id]: e }, placements: {}, edges: {} } satisfies Patch;
 };
 
 function setup(write: (p: Patch) => Promise<WriteResult>, extra = {}) {

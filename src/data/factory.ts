@@ -1,4 +1,4 @@
-import type { Entry, EntryType, Placement } from './types';
+import type { Edge, Entry, EntryType, Placement } from './types';
 
 export const newId = (): string => crypto.randomUUID();
 
@@ -42,6 +42,29 @@ export function newPlacement(
     width: 240,
     height: 160,
     z: 0,
+    ...init,
+  };
+}
+
+export function newEdge(
+  boardId: string,
+  fromPlacement: string,
+  toPlacement: string,
+  init: Partial<Edge> = {},
+): Edge {
+  const now = Date.now();
+  return {
+    id: newId(),
+    ownerId: null,
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: null,
+    boardId,
+    fromPlacement,
+    toPlacement,
+    label: '',
+    kind: 'free',
     ...init,
   };
 }

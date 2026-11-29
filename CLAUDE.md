@@ -1,7 +1,7 @@
 # WB-Editor
 
-See README.md for status and layout. The design document defines scope and phases; do not add
-features outside the current phase.
+See README.md for status and layout. All four phases of the design document are implemented; new
+work should fit what the README describes or be asked for.
 
 - Run `npm run lint && npm run build && npm test` before committing.
 - Data access only through `Store` (`src/data/store.ts`). UI changes go through `src/store/actions.ts`
@@ -18,3 +18,13 @@ features outside the current phase.
 - Anything that reads `localStorage` must do so inside a try/catch, including the lookup of
   `localStorage` itself (it can throw when storage is blocked).
 - The save queue is kept in IndexedDB in every mode and flushes at most 5 s after the first unsent edit.
+- A patch and the board state hold `entries`, `placements` and `edges`. Removing a card also
+  soft-deletes its connections in the same patch. Deleting a connection itself is a hard delete.
+- Connections attach to cards, not to handles: `WbEdge` draws between card borders, and
+  `Handles` only exist so you can start and drop a drag. Never store handle ids.
+- Search, `[[` autocomplete and backlinks run in the browser over `Store.listEntries()` (cached,
+  merged with the open board). Links are stored as `entryLink` nodes (`id`, `label`) in the note.
+- Files are only ever served as attachments (`getAssetUrl(..., download)`), never inline.
+- Optional migrations (`color` column, `edge` table) must not stop older databases from working:
+  see `mapping.ts` and `isMissingTable` in `supabaseStore.ts`.
+- Layout functions in `features/layout.ts` are pure; keep them free of store and React imports.

@@ -5,6 +5,7 @@ import { useAuth } from './auth';
 import { getStore } from '../data';
 import { newEntry } from '../data/factory';
 import type { Entry } from '../data/types';
+import { emptyPatch } from '../store/patch';
 import type { NavState } from './nav';
 
 const ACCENTS = ['#5b6cff', '#ff8a5b', '#1fa37a', '#d9486b', '#8a5bff', '#d99a00'];
@@ -42,7 +43,7 @@ export function HomePage() {
     setBusy(true);
     setError(null);
     try {
-      await getStore().write({ entries: { [world.id]: world }, placements: {} });
+      await getStore().write({ ...emptyPatch(), entries: { [world.id]: world } });
       open(world.id);
     } catch (e) {
       setError(`Could not create the world: ${(e as Error).message}`);
@@ -53,12 +54,15 @@ export function HomePage() {
 
   async function remove(w: Entry) {
     if (!confirm(`Move “${w.title || 'Untitled world'}” to the trash?`)) return;
-    await getStore().write({
-      entries: {
-        [w.id]: { ...w, deletedAt: Date.now(), updatedAt: Date.now() },
-      },
-      placements: {},
-    });
+    try {
+      const r = await getStore().write({
+        ...emptyPatch(),
+        entries: { [w.id]: { ...w, deletedAt: Date.now(), updatedAt: Date.now() } },
+      });
+      if (r.conflicts.length) setError('This world was changed elsewhere. Reloaded; try again.');
+    } catch (e) {
+      setError(`Could not delete the world: ${(e as Error).message}`);
+    }
     refresh();
   }
 
@@ -68,6 +72,7 @@ export function HomePage() {
         <h1>WB-Editor</h1>
         {local && <span className="muted small">Local mode · data lives in this browser only</span>}
         <nav className="top-links">
+          <Link to="/search">Search</Link>
           <Link to="/trash">Trash</Link>
           <Link to="/settings">Settings</Link>
         </nav>

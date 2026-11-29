@@ -1,7 +1,23 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BoardData, Store } from '../store';
-import type { AssetMeta, AssetRecord, Conflict, Entry, Placement, WriteResult } from '../types';
-import { entryFromRow, entryToRow, placementFromRow, placementToRow, type Row } from './mapping';
+import type {
+  AssetMeta,
+  AssetRecord,
+  Conflict,
+  Edge,
+  Entry,
+  Placement,
+  WriteResult,
+} from '../types';
+import {
+  edgeFromRow,
+  edgeToRow,
+  entryFromRow,
+  entryToRow,
+  placementFromRow,
+  placementToRow,
+  type Row,
+} from './mapping';
 
 const BUCKET = 'assets';
 const PAGE = 1000;
@@ -9,8 +25,33 @@ const SIGNED_URL_SECONDS = 3600;
 const URL_REUSE_MS = 45 * 60 * 1000;
 
 function fail(error: unknown): never {
-  const msg = (error as { message?: string } | null)?.message ?? 'Request failed';
-  throw new Error(msg);
+  const e = error as { message?: string; code?: string } | null;
+  throw Object.assign(new Error(e?.message ?? 'Request failed'), { code: e?.code });
+}
+
+/**
+ * The `edge` table comes with a later migration. Until it exists, boards still open (without
+ * connections) instead of failing to load.
+ */
+function isMissingTable(error: unknown): boolean {
+  const e = error as { code?: string; message?: string } | null;
+  return (
+    e?.code === 'PGRST205' ||
+    e?.code === '42P01' ||
+    (/\bedge\b/.test(e?.message ?? '') && /(does not exist|schema cache)/.test(e?.message ?? ''))
+  );
+}
+
+/** Reads rows of a table that may not exist yet. Missing table: no rows. */
+async function fetchAllOptional(
+  page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>,
+): Promise<Row[]> {
+  try {
+    return await fetchAll(page);
+  } catch (e) {
+    if (isMissingTable(e)) return [];
+    throw e;
+  }
 }
 
 function chunks<T>(items: T[], size: number): T[][] {
@@ -60,8 +101,8 @@ export function createSupabaseStore(sb: SupabaseClient): Store {
    * Inserts rows that are new, then updates the rest only where the server version still matches.
    * Rows that no longer match are reported as conflicts and left alone.
    */
-  async function writeRows<T extends Entry | Placement>(
-    table: 'entry' | 'placement',
+  async function writeRows<T extends Entry | Placement | Edge>(
+    table: 'entry' | 'placement' | 'edge',
     rows: T[],
     toRow: (r: T) => Row,
     fromRow: (r: Row) => T,
@@ -130,7 +171,7 @@ export function createSupabaseStore(sb: SupabaseClient): Store {
     }
   }
 
-  async function deleteIds(table: 'entry' | 'placement', ids: string[]): Promise<void> {
+  async function deleteIds(table: 'entry' | 'placement' | 'edge', ids: string[]): Promise<void> {
     for (const chunk of chunks(ids, 100)) {
       const { error } = await sb.from(table).delete().in('id', chunk);
       if (error) fail(error);
@@ -191,7 +232,22 @@ export function createSupabaseStore(sb: SupabaseClient): Store {
         const placement = placementFromRow(p);
         placements[placement.id] = placement;
       }
-      return { boardId: id, entries, placements };
+
+      const edgeRows = await fetchAllOptional((from, to) =>
+        sb
+          .from('edge')
+          .select('*')
+          .eq('board_id', id)
+          .is('deleted_at', null)
+          .order('id')
+          .range(from, to),
+      );
+      const edges: Record<string, Edge> = {};
+      for (const row of edgeRows) {
+        const edge = edgeFromRow(row);
+        if (placements[edge.fromPlacement] && placements[edge.toPlacement]) edges[edge.id] = edge;
+      }
+      return { boardId: id, entries, placements, edges };
     },
 
     async write(patch) {
@@ -201,7 +257,7 @@ export function createSupabaseStore(sb: SupabaseClient): Store {
       const del = <T>(rec: Record<string, T | null>) =>
         Object.keys(rec).filter((k) => rec[k] === null);
 
-      // Entries first (placements reference them), deletes last, placements before entries.
+      // Inserts and updates in dependency order: entries, placements, edges.
       await writeRows('entry', put<Entry>(patch.entries), entryToRow, entryFromRow, result);
       await writeRows(
         'placement',
@@ -210,6 +266,9 @@ export function createSupabaseStore(sb: SupabaseClient): Store {
         placementFromRow,
         result,
       );
+      await writeRows('edge', put<Edge>(patch.edges), edgeToRow, edgeFromRow, result);
+      // Deletes last, and in dependency order: edges, then placements, then entries.
+      await deleteIds('edge', del(patch.edges));
       await deleteIds('placement', del(patch.placements));
       await deleteIds('entry', del(patch.entries));
       return result;
@@ -224,13 +283,32 @@ export function createSupabaseStore(sb: SupabaseClient): Store {
           .is('deleted_at', null),
       ),
 
+    async listPlacementsOfEntry(entryId) {
+      const rows = await fetchAll((from, to) =>
+        sb
+          .from('placement')
+          .select('*')
+          .eq('entry_id', entryId)
+          .is('deleted_at', null)
+          .order('id')
+          .range(from, to),
+      );
+      return rows.map(placementFromRow);
+    },
+
+    async listEntries() {
+      const rows = await fetchAll((from, to) =>
+        sb.from('entry').select('*').is('deleted_at', null).order('id').range(from, to),
+      );
+      return rows.map(entryFromRow);
+    },
+
     async putAsset(a: AssetRecord) {
       const { path, thumb } = await paths(a.id);
       const store = sb.storage.from(BUCKET);
-      for (const [p, blob] of [
-        [path, a.blob],
-        [thumb, a.thumb],
-      ] as const) {
+      const files: [string, Blob][] = [[path, a.blob]];
+      if (a.thumb) files.push([thumb, a.thumb]);
+      for (const [p, blob] of files) {
         const { error } = await store.upload(p, blob, { contentType: a.mime, upsert: true });
         if (error) fail(error);
       }
@@ -238,7 +316,7 @@ export function createSupabaseStore(sb: SupabaseClient): Store {
         {
           id: a.id,
           path,
-          thumb_path: thumb,
+          thumb_path: a.thumb ? thumb : null,
           filename: a.filename,
           mime: a.mime,
           bytes: a.bytes,
@@ -248,14 +326,17 @@ export function createSupabaseStore(sb: SupabaseClient): Store {
       if (error) fail(error);
     },
 
-    async getAssetUrl(id, thumb) {
-      const key = `${id}:${thumb}`;
+    async getAssetUrl(id, thumb, download) {
+      const key = `${id}:${thumb}:${download ?? ''}`;
       const hit = signed.get(key);
       if (hit && Date.now() - hit.at < URL_REUSE_MS) return hit.url;
       const p = await paths(id);
-      const { data, error } = await sb.storage
-        .from(BUCKET)
-        .createSignedUrl(thumb ? p.thumb : p.path, SIGNED_URL_SECONDS);
+      const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(
+        thumb ? p.thumb : p.path,
+        SIGNED_URL_SECONDS,
+        // `download` makes the server send Content-Disposition: attachment
+        download ? { download } : undefined,
+      );
       if (error || !data) return null;
       signed.set(key, { url: data.signedUrl, at: Date.now() });
       return data.signedUrl;
@@ -267,19 +348,20 @@ export function createSupabaseStore(sb: SupabaseClient): Store {
       if (!data) return undefined;
       const row = data as Row;
       const store = sb.storage.from(BUCKET);
+      const thumbPath = row.thumb_path as string | null;
       const [main, thumb] = await Promise.all([
         store.download(row.path as string),
-        store.download((row.thumb_path ?? row.path) as string),
+        thumbPath ? store.download(thumbPath) : Promise.resolve(null),
       ]);
       if (main.error || !main.data) fail(main.error);
-      if (thumb.error || !thumb.data) fail(thumb.error);
+      if (thumb && (thumb.error || !thumb.data)) fail(thumb.error);
       return {
         id,
         filename: row.filename as string,
         mime: row.mime as string,
         bytes: Number(row.bytes),
-        blob: main.data,
-        thumb: thumb.data,
+        blob: main.data!,
+        ...(thumb?.data ? { thumb: thumb.data } : {}),
       };
     },
 
@@ -306,6 +388,50 @@ export function createSupabaseStore(sb: SupabaseClient): Store {
         .eq('entry_id', id)
         .not('deleted_at', 'is', null);
       if (b.error) fail(b.error);
+      try {
+        // Connections come back once both ends are on the board again.
+        const revived = await fetchAll((from, to) =>
+          sb
+            .from('placement')
+            .select('id')
+            .eq('entry_id', id)
+            .is('deleted_at', null)
+            .order('id')
+            .range(from, to),
+        );
+        const ids = revived.map((r) => r.id as string);
+        if (!ids.length) return;
+        const touching = new Map<string, Row>();
+        for (const col of ['from_placement', 'to_placement']) {
+          for (const chunk of chunks(ids, 100)) {
+            const { data, error } = await sb
+              .from('edge')
+              .select('*')
+              .in(col, chunk)
+              .not('deleted_at', 'is', null);
+            if (error) fail(error);
+            for (const row of data as Row[]) touching.set(row.id as string, row);
+          }
+        }
+        for (const row of touching.values()) {
+          const { data, error } = await sb
+            .from('placement')
+            .select('id')
+            .in('id', [row.from_placement as string, row.to_placement as string])
+            .is('deleted_at', null);
+          if (error) fail(error);
+          if ((data as Row[]).length === 2 || row.from_placement === row.to_placement) {
+            const r = await sb
+              .from('edge')
+              .update({ deleted_at: null, updated_at: now })
+              .eq('id', row.id as string);
+            if (r.error) fail(r.error);
+          }
+        }
+      } catch (e) {
+        // No connections table yet (older database): nothing to bring back.
+        if (!isMissingTable(e)) throw e;
+      }
     },
 
     async purgeEntry(id) {
@@ -357,14 +483,16 @@ export function createSupabaseStore(sb: SupabaseClient): Store {
     },
 
     async listAll() {
-      const [entries, placements, assets] = await Promise.all([
+      const [entries, placements, edges, assets] = await Promise.all([
         fetchAll((from, to) => sb.from('entry').select('*').order('id').range(from, to)),
         fetchAll((from, to) => sb.from('placement').select('*').order('id').range(from, to)),
+        fetchAllOptional((from, to) => sb.from('edge').select('*').order('id').range(from, to)),
         fetchAll((from, to) => sb.from('asset').select('*').order('id').range(from, to)),
       ]);
       return {
         entries: entries.map(entryFromRow),
         placements: placements.map(placementFromRow),
+        edges: edges.map(edgeFromRow),
         assets: assets.map((r): AssetMeta => ({
           id: r.id as string,
           filename: r.filename as string,

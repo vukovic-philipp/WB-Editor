@@ -7,7 +7,11 @@ describe('local store', () => {
     const { store, world } = await freshBoard();
     const gone = newEntry('board', { title: 'Gone', accent: '#000', deletedAt: 1 });
     const plain = newEntry('board', { title: 'Sub-board' });
-    await store.write({ entries: { [gone.id]: gone, [plain.id]: plain }, placements: {} });
+    await store.write({
+      entries: { [gone.id]: gone, [plain.id]: plain },
+      placements: {},
+      edges: {},
+    });
     expect((await store.listWorlds()).map((w) => w.id)).toEqual([world.id]);
   });
 
@@ -20,6 +24,7 @@ describe('local store', () => {
     await store.write({
       entries: { [live.id]: live, [trashed.id]: trashed },
       placements: { [p1.id]: p1, [p2.id]: p2 },
+      edges: {},
     });
     const data = await store.loadBoard(world.id);
     expect(Object.keys(data!.placements)).toEqual([p1.id]);
@@ -29,7 +34,11 @@ describe('local store', () => {
   it('returns undefined for a missing or trashed board', async () => {
     const { store, world } = await freshBoard();
     expect(await store.loadBoard('nope')).toBeUndefined();
-    await store.write({ entries: { [world.id]: { ...world, deletedAt: 1 } }, placements: {} });
+    await store.write({
+      entries: { [world.id]: { ...world, deletedAt: 1 } },
+      placements: {},
+      edges: {},
+    });
     expect(await store.loadBoard(world.id)).toBeUndefined();
   });
 });

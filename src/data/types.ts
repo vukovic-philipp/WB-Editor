@@ -34,6 +34,17 @@ export interface Placement extends Common {
   z: number;
 }
 
+export type EdgeKind = 'mindmap' | 'flow' | 'free';
+
+/** A connection between two cards (placements) on the same board. */
+export interface Edge extends Common {
+  boardId: string;
+  fromPlacement: string;
+  toPlacement: string;
+  label: string;
+  kind: EdgeKind;
+}
+
 export interface AssetMeta {
   id: string;
   filename: string;
@@ -43,28 +54,31 @@ export interface AssetMeta {
 
 export interface AssetRecord extends AssetMeta {
   blob: Blob;
-  thumb: Blob;
+  /** Images only. Other files have no thumbnail. */
+  thumb?: Blob;
 }
 
 export interface BoardState {
   entries: Record<string, Entry>;
   placements: Record<string, Placement>;
+  edges: Record<string, Edge>;
 }
 
 /** A set of writes. `null` means delete. Used for storage, undo and the save queue. */
 export interface Patch {
   entries: Record<string, Entry | null>;
   placements: Record<string, Placement | null>;
+  edges: Record<string, Edge | null>;
 }
 
 export const isWorld = (e: Entry): boolean => e.type === 'board' && e.accent !== null;
 
 /** A row changed on the server since this client last saw it. */
 export interface Conflict {
-  kind: 'entry' | 'placement';
+  kind: 'entry' | 'placement' | 'edge';
   id: string;
-  local: Entry | Placement;
-  server: Entry | Placement;
+  local: Entry | Placement | Edge;
+  server: Entry | Placement | Edge;
 }
 
 export interface WriteResult {
@@ -78,5 +92,6 @@ export interface WriteResult {
 export interface AllData {
   entries: Entry[];
   placements: Placement[];
+  edges: Edge[];
   assets: AssetMeta[];
 }

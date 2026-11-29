@@ -5,11 +5,15 @@ import { applyPatch, emptyPatch, makeCommand, mergePatches, rebase } from '../sr
 describe('patch', () => {
   const e = newEntry('note', { title: 'a' });
   const p = newPlacement('b', e.id);
-  const base = { entries: { [e.id]: e }, placements: { [p.id]: p } };
+  const base = { entries: { [e.id]: e }, placements: { [p.id]: p }, edges: {} };
 
   it('applies puts and deletes without mutating the input', () => {
     const e2 = { ...e, title: 'b' };
-    const out = applyPatch(base, { entries: { [e.id]: e2 }, placements: { [p.id]: null } });
+    const out = applyPatch(base, {
+      entries: { [e.id]: e2 },
+      placements: { [p.id]: null },
+      edges: {},
+    });
     expect(out.entries[e.id]?.title).toBe('b');
     expect(out.placements[p.id]).toBeUndefined();
     expect(base.entries[e.id]?.title).toBe('a');
@@ -18,7 +22,11 @@ describe('patch', () => {
 
   it('makeCommand captures the previous values, null for new ids', () => {
     const fresh = newEntry('note');
-    const after = { entries: { [e.id]: { ...e, title: 'z' }, [fresh.id]: fresh }, placements: {} };
+    const after = {
+      entries: { [e.id]: { ...e, title: 'z' }, [fresh.id]: fresh },
+      placements: {},
+      edges: {},
+    };
     const cmd = makeCommand('x', base, after);
     expect(cmd.before.entries[e.id]).toBe(e);
     expect(cmd.before.entries[fresh.id]).toBeNull();
@@ -36,6 +44,7 @@ describe('patch', () => {
     const patch = {
       entries: { [e.id]: old, other: null },
       placements: { [p.id]: { ...p, version: 4 } },
+      edges: {},
     };
     const out = rebase(patch, (id) => (id === e.id ? 7 : undefined));
     expect(out.entries[e.id]?.version).toBe(7);

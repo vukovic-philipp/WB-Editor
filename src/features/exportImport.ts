@@ -1,13 +1,15 @@
 import JSZip from 'jszip';
 import type { Store } from '../data/store';
 import { colorOf } from '../data/color';
-import type { AssetMeta, Entry, EntryType, Placement } from '../data/types';
+import type { AssetMeta, Edge, EdgeKind, Entry, EntryType, Placement } from '../data/types';
 
-export const SCHEMA_VERSION = 1;
+/** 2 added connections (`edges`) and files without thumbnails. Version 1 backups still import. */
+export const SCHEMA_VERSION = 2;
+const SUPPORTED_VERSIONS = [1, 2];
 
 interface AssetFile extends AssetMeta {
   file: string;
-  thumb: string;
+  thumb?: string;
 }
 
 interface BackupFile {
@@ -15,6 +17,7 @@ interface BackupFile {
   exportedAt: string;
   entries: Entry[];
   placements: Placement[];
+  edges: Edge[];
   assets: AssetFile[];
 }
 
@@ -41,16 +44,20 @@ export async function exportZip(
     if (!rec) continue;
     const ext = extFor(rec.mime);
     const file = `assets/${meta.id}.${ext}`;
-    const thumb = `assets/${meta.id}.thumb.${ext}`;
     zip.file(file, rec.blob);
-    zip.file(thumb, rec.thumb);
-    assets.push({ ...meta, file, thumb });
+    const entry: AssetFile = { ...meta, file };
+    if (rec.thumb) {
+      entry.thumb = `assets/${meta.id}.thumb.${ext}`;
+      zip.file(entry.thumb, rec.thumb);
+    }
+    assets.push(entry);
   }
   const data: BackupFile = {
     schemaVersion: SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
     entries: all.entries.map((e) => ({ ...e, ownerId: null })),
     placements: all.placements.map((p) => ({ ...p, ownerId: null })),
+    edges: all.edges.map((e) => ({ ...e, ownerId: null })),
     assets,
   };
   zip.file('data.json', JSON.stringify(data));
@@ -107,9 +114,31 @@ function parsePlacement(v: unknown): Placement {
   };
 }
 
+const KINDS: EdgeKind[] = ['mindmap', 'flow', 'free'];
+
+function parseEdge(v: unknown): Edge {
+  if (!isObj(v)) return bad('edge');
+  const kind = v.kind as EdgeKind;
+  if (!KINDS.includes(kind)) bad('edge kind');
+  return {
+    id: str(v.id, 'edge id'),
+    ownerId: null,
+    version: 1,
+    createdAt: num(v.createdAt, 'edge date'),
+    updatedAt: num(v.updatedAt, 'edge date'),
+    deletedAt: v.deletedAt === null ? null : num(v.deletedAt, 'edge date'),
+    boardId: str(v.boardId, 'edge board'),
+    fromPlacement: str(v.fromPlacement, 'edge start'),
+    toPlacement: str(v.toPlacement, 'edge end'),
+    label: typeof v.label === 'string' ? v.label : '',
+    kind,
+  };
+}
+
 export interface ImportSummary {
   entries: number;
   placements: number;
+  edges: number;
   assets: number;
 }
 
@@ -132,14 +161,16 @@ export async function importZip(
     return bad('data.json is not readable');
   }
   if (!isObj(raw)) return bad('data.json');
-  if (raw.schemaVersion !== SCHEMA_VERSION) {
+  if (typeof raw.schemaVersion !== 'number' || !SUPPORTED_VERSIONS.includes(raw.schemaVersion)) {
     throw new Error(
-      `Backup schema version ${String(raw.schemaVersion)} is not supported (expected ${SCHEMA_VERSION}).`,
+      `Backup schema version ${String(raw.schemaVersion)} is not supported (this app reads ${SUPPORTED_VERSIONS.join(' and ')}).`,
     );
   }
   if (!Array.isArray(raw.entries) || !Array.isArray(raw.placements) || !Array.isArray(raw.assets)) {
     return bad('lists are missing');
   }
+  // Version 1 had no connections.
+  const rawEdges: unknown[] = Array.isArray(raw.edges) ? raw.edges : [];
 
   const entries = raw.entries.map(parseEntry);
   const ids = new Set(entries.map((e) => e.id));
@@ -147,6 +178,13 @@ export async function importZip(
   const placements = raw.placements
     .map(parsePlacement)
     .filter((p) => ids.has(p.boardId) && ids.has(p.entryId));
+  const placementIds = new Set(placements.map((p) => p.id));
+  const edges = rawEdges
+    .map(parseEdge)
+    .filter(
+      (e) =>
+        ids.has(e.boardId) && placementIds.has(e.fromPlacement) && placementIds.has(e.toPlacement),
+    );
 
   const total = raw.assets.length;
   let done = 0;
@@ -155,19 +193,21 @@ export async function importZip(
     const id = str(a.id, 'asset id');
     const mime = str(a.mime, 'asset type');
     const main = zip.file(str(a.file, 'asset file'));
-    const thumb = zip.file(str(a.thumb, 'asset thumbnail'));
-    if (!main || !thumb) return bad(`file for asset ${id} is missing`);
-    const [blob, thumbBlob] = await Promise.all([
-      main.async('arraybuffer').then((b) => new Blob([b], { type: mime })),
-      thumb.async('arraybuffer').then((b) => new Blob([b], { type: mime })),
-    ]);
+    const thumb = typeof a.thumb === 'string' ? zip.file(a.thumb) : null;
+    if (!main || (typeof a.thumb === 'string' && !thumb)) {
+      return bad(`file for asset ${id} is missing`);
+    }
+    const read = (f: JSZip.JSZipObject) =>
+      f.async('arraybuffer').then((b) => new Blob([b], { type: mime }));
+    const blob = await read(main);
+    const thumbBlob = thumb ? await read(thumb) : undefined;
     await store.putAsset({
       id,
       filename: typeof a.filename === 'string' ? a.filename : '',
       mime,
       bytes: blob.size,
       blob,
-      thumb: thumbBlob,
+      ...(thumbBlob ? { thumb: thumbBlob } : {}),
     });
     onProgress?.(++done, total);
   }
@@ -175,8 +215,14 @@ export async function importZip(
   await store.write({
     entries: Object.fromEntries(entries.map((e) => [e.id, e])),
     placements: Object.fromEntries(placements.map((p) => [p.id, p])),
+    edges: Object.fromEntries(edges.map((e) => [e.id, e])),
   });
-  return { entries: entries.length, placements: placements.length, assets: total };
+  return {
+    entries: entries.length,
+    placements: placements.length,
+    edges: edges.length,
+    assets: total,
+  };
 }
 
 export function downloadBlob(blob: Blob, filename: string): void {

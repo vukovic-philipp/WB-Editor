@@ -6,7 +6,10 @@ import { useBoardStore } from '../store/boardStore';
 import { updateEntry } from '../store/actions';
 import { useUi } from '../ui/uiStore';
 import { useDoubleActivate } from '../ui/useDoubleActivate';
-import { Resizer, TitleInput, cardColor, type CardNode } from './shared';
+import { EntryLink } from './entryLink';
+import { Handles, Resizer, TitleInput, cardColor, type CardNode } from './shared';
+import { useOpenEntry } from '../app/useOpenEntry';
+import { getStore } from '../data';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -16,9 +19,24 @@ export function NoteCard({ id, data, selected }: NodeProps<CardNode>) {
   const setEditing = useUi((s) => s.setEditing);
   const { getNode, setCenter, getZoom } = useReactFlow();
   const activate = useDoubleActivate(() => setEditing(data.placementId));
+  const openEntry = useOpenEntry();
+
+  // A `[[link]]` in a read-only note opens what it points to.
+  const onLinkClick = (e: React.MouseEvent) => {
+    if (editing) return;
+    const link = (e.target as HTMLElement).closest<HTMLElement>('[data-entry-link]');
+    const id = link?.dataset.entryLink;
+    if (!id) return;
+    e.stopPropagation();
+    const known = useBoardStore.getState().state.entries[id];
+    void (known ? Promise.resolve(known) : getStore().getEntry(id)).then((target) => {
+      if (target && target.deletedAt === null) void openEntry(target);
+      else useUi.getState().showNotice('That entry no longer exists.');
+    });
+  };
 
   const editor = useEditor({
-    extensions: [StarterKit],
+    extensions: [StarterKit, EntryLink],
     content: (entry?.content as JSONContent | null) ?? '',
     editable: false,
     onBlur: ({ editor: ed }) => {
@@ -62,8 +80,14 @@ export function NoteCard({ id, data, selected }: NodeProps<CardNode>) {
       {...activate}
     >
       <Resizer selected={selected} placementId={data.placementId} />
-      <TitleInput entryId={entry.id} title={entry.title} placeholder="Title" />
-      <div className={`note-body${editing ? ' nodrag nowheel nopan' : ''}`}>
+      <Handles />
+      <TitleInput
+        entryId={entry.id}
+        title={entry.title}
+        placeholder="Title"
+        placementId={data.placementId}
+      />
+      <div className={`note-body${editing ? ' nodrag nowheel nopan' : ''}`} onClick={onLinkClick}>
         <EditorContent editor={editor} />
       </div>
     </div>

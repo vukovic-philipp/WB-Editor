@@ -30,6 +30,18 @@ export function BoardPage() {
   );
   useShortcuts();
 
+  // Ctrl/Cmd + K opens search.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        navigate('/search');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [navigate]);
+
   useEffect(() => {
     void useBoardStore.getState().load(boardId);
     useUi.getState().setEditing(null);
@@ -107,6 +119,14 @@ export function BoardPage() {
       <header className="topbar">
         <Link to="/" className="home-link" aria-label="Home">
           ⌂
+        </Link>
+        <Link
+          to="/search"
+          className="home-link"
+          aria-label="Search (Ctrl+K)"
+          title="Search (Ctrl+K)"
+        >
+          ⌕
         </Link>
         <nav className="crumbs" aria-label="Breadcrumbs">
           {path.slice(0, -1).map((id, i) => (

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { openBoard } from '../app/nav';
 import { useBoardStore } from '../store/boardStore';
 import { useDoubleActivate } from '../ui/useDoubleActivate';
-import { Resizer, TitleInput, cardColor, type CardNode } from './shared';
+import { Handles, Resizer, TitleInput, cardColor, type CardNode } from './shared';
 import { useBoardPath } from '../app/PathContext';
 
 export function BoardCard({ data, selected }: NodeProps<CardNode>) {
@@ -19,10 +19,16 @@ export function BoardCard({ data, selected }: NodeProps<CardNode>) {
       {...activate}
     >
       <Resizer selected={selected} placementId={data.placementId} />
+      <Handles />
       <div className="board-icon" aria-hidden>
         ▦
       </div>
-      <TitleInput entryId={entry.id} title={entry.title} placeholder="Board name" />
+      <TitleInput
+        entryId={entry.id}
+        title={entry.title}
+        placeholder="Board name"
+        placementId={data.placementId}
+      />
       <div className="muted small">Double-click to open</div>
     </div>
   );

@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { getStore } from '../data';
 import { newEntry, newPlacement } from '../data/factory';
-import type { BoardState, Entry, Patch, Placement, WriteResult } from '../data/types';
+import type { BoardState, Edge, Entry, Patch, Placement, WriteResult } from '../data/types';
+import { invalidateEntries } from '../features/entryCache';
 import { applyPatch, emptyPatch, rebase, type Command } from './patch';
 import { createQueuePersist } from './queuePersist';
 import { SaveQueue, type SaveStatus } from './saveQueue';
@@ -30,7 +31,7 @@ interface BoardStore {
   redo(): void;
 }
 
-const empty: BoardState = { entries: {}, placements: {} };
+const empty: BoardState = { entries: {}, placements: {}, edges: {} };
 
 /** Newest server version we know for every row, including rows no longer on screen. */
 const knownVersions = new Map<string, number>();
@@ -39,6 +40,7 @@ const known = (id: string) => knownVersions.get(id);
 function remember(state: BoardState): void {
   for (const e of Object.values(state.entries)) knownVersions.set(e.id, e.version);
   for (const p of Object.values(state.placements)) knownVersions.set(p.id, p.version);
+  for (const e of Object.values(state.edges)) knownVersions.set(e.id, e.version);
 }
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -51,13 +53,17 @@ function onWriteResult(result: WriteResult): void {
   let state = store.getState().state;
   const entries = { ...state.entries };
   const placements = { ...state.placements };
+  const edges = { ...state.edges };
   for (const [id, v] of Object.entries(result.versions)) {
     const e = entries[id];
     if (e) entries[id] = { ...e, version: v };
     const p = placements[id];
     if (p) placements[id] = { ...p, version: v };
+    const d = edges[id];
+    if (d) edges[id] = { ...d, version: v };
   }
-  state = { entries, placements };
+  state = { entries, placements, edges };
+  invalidateEntries(); // search and links must see what was just saved
 
   const fix: Patch = emptyPatch();
   let copies = 0;
@@ -65,6 +71,10 @@ function onWriteResult(result: WriteResult): void {
     knownVersions.set(c.id, c.server.version);
     if (c.kind === 'placement') {
       fix.placements[c.id] = c.server as Placement;
+      continue;
+    }
+    if (c.kind === 'edge') {
+      fix.edges[c.id] = c.server as Edge;
       continue;
     }
     const local = c.local as Entry;
@@ -155,7 +165,7 @@ export const useBoardStore = create<BoardStore>((set, get) => ({
       set({ loaded: true, missing: true });
       return;
     }
-    const state = { entries: data.entries, placements: data.placements };
+    const state = { entries: data.entries, placements: data.placements, edges: data.edges };
     remember(state);
     set({ loaded: true, state });
   },
@@ -177,7 +187,7 @@ export const useBoardStore = create<BoardStore>((set, get) => ({
       set({ missing: true });
       return;
     }
-    const state = { entries: data.entries, placements: data.placements };
+    const state = { entries: data.entries, placements: data.placements, edges: data.edges };
     remember(state);
     set({ state });
   },

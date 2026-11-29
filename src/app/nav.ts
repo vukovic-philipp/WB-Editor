@@ -3,6 +3,8 @@ import type { NavigateFunction } from 'react-router-dom';
 /** Breadcrumbs follow the path you navigated; it lives in the history entry. */
 export interface NavState {
   path?: string[];
+  /** Entry to select (and scroll to) when the board opens. Used by links, search and the inspector. */
+  focusEntry?: string;
 }
 
 export function resolvePath(state: NavState | null, boardId: string): string[] {
