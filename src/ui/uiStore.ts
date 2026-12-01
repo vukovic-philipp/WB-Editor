@@ -14,6 +14,8 @@ interface UiStore {
   /** Kind of connection made by dragging from a handle or in connect mode. */
   edgeKind: EdgeKind;
   inspectorOpen: boolean;
+  /** A drag or resize is in progress. The board is not rebuilt from the store meanwhile. */
+  interacting: boolean;
   notice: string | null;
   setEditing(id: string | null): void;
   setTitleFocus(id: string | null): void;
@@ -22,6 +24,7 @@ interface UiStore {
   setConnectFrom(id: string | null): void;
   setEdgeKind(kind: EdgeKind): void;
   setInspectorOpen(open: boolean): void;
+  setInteracting(on: boolean): void;
   showNotice(text: string): void;
 }
 
@@ -35,6 +38,7 @@ export const useUi = create<UiStore>((set) => ({
   connectFrom: null,
   edgeKind: 'free',
   inspectorOpen: false,
+  interacting: false,
   notice: null,
   setEditing: (editingId) => set({ editingId }),
   setTitleFocus: (titleFocusId) => set({ titleFocusId }),
@@ -48,6 +52,7 @@ export const useUi = create<UiStore>((set) => ({
   setConnectFrom: (connectFrom) => set({ connectFrom }),
   setEdgeKind: (edgeKind) => set({ edgeKind }),
   setInspectorOpen: (inspectorOpen) => set({ inspectorOpen }),
+  setInteracting: (interacting) => set({ interacting }),
   showNotice(text) {
     clearTimeout(noticeTimer);
     set({ notice: text });

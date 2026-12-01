@@ -1075,3 +1075,89 @@ code {
     max-width: calc(100% - 16px);
   }
 }
+
+/* ───── iPad: layout that follows the visible area, and the note sheet ───── */
+html,
+body {
+  overflow: hidden;
+  /* No double-tap zoom: a double tap opens a note instead. */
+  touch-action: manipulation;
+}
+/* With the keyboard up, Safari may push the page up; this keeps the app glued to what is visible. */
+.page {
+  transform: translateY(var(--vv-top, 0px));
+}
+@media (pointer: coarse) {
+  /* Safari zooms the page when it focuses a field with text under 16 px. */
+  .edge-label input,
+  .card-title,
+  .inspector input,
+  .modal input {
+    font-size: 16px;
+  }
+}
+.note-sheet {
+  /* `.page` is already moved to the visible area (transform), and a fixed element inside a
+     transformed parent is positioned against that parent, so fill it and add no offset. */
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  padding-top: env(safe-area-inset-top);
+}
+.note-sheet header {
+  display: flex;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.note-sheet header input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap);
+  border: 0;
+  background: none;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text);
+  outline: none;
+}
+.sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 14px 18px;
+  font-size: 18px;
+  line-height: 1.5;
+}
+.sheet-body .ProseMirror {
+  outline: none;
+  min-height: 100%;
+}
+.sheet-body .ProseMirror p {
+  margin: 0 0 10px;
+}
+.sheet-body .ProseMirror ul,
+.sheet-body .ProseMirror ol {
+  padding-left: 24px;
+}
+.sheet-body .ProseMirror h1,
+.sheet-body .ProseMirror h2,
+.sheet-body .ProseMirror h3 {
+  margin: 8px 0;
+  font-size: 22px;
+}
+.note-sheet footer {
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.note-sheet footer button {
+  flex: 1;
+  font-weight: 600;
+}

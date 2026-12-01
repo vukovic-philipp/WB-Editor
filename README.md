@@ -29,6 +29,18 @@ Phase 1 (canvas, nested boards, notes, images, undo, touch) and phase 2:
   mixed with the surface colour, so each colour works in light and dark.
 - **Storage display:** image bytes used out of the 1 GB free plan.
 
+## On the iPad
+
+- **Notes open in a full-screen editor** (double-tap, or **Edit**): large text, title and text saved
+  together as one undo step, formatting buttons right above the keyboard. The sheet is exactly as tall
+  as the visible area, so the keyboard can never cover the text. On a computer notes still edit in place.
+- **The keyboard comes up reliably.** Safari only shows it if a field is focused inside the tap
+  itself, so every tap that starts editing first focuses a hidden input (`src/ui/keyboard.ts`) and
+  hands focus on to the real field. Without that, the keyboard stayed down whenever the editor
+  appeared a moment after the tap.
+- **A title or caption low on the screen** is slid up above the keyboard when it opens.
+- **Resizing and moving by finger** work; the page does not zoom on a double tap or when focusing a field.
+
 ## Diagrams (phase 3)
 
 - **Connections** between any two cards, three kinds: _mindmap_ (curved, accent coloured), _flow_

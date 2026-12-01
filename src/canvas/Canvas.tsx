@@ -41,9 +41,12 @@ import {
 } from '../store/actions';
 import { useBoardStore } from '../store/boardStore';
 import { ColorPicker } from '../ui/ColorPicker';
+import { primeKeyboard } from '../ui/keyboard';
 import { useUi } from '../ui/uiStore';
+import { useCoarsePointer } from '../ui/useCoarsePointer';
 import { AddToBoardDialog } from './AddToBoardDialog';
 import { Inspector } from './Inspector';
+import { NoteSheet } from './NoteSheet';
 import { Toolbar } from './Toolbar';
 import { WbEdge, type WbEdgeType } from './WbEdge';
 
@@ -131,7 +134,10 @@ export function Canvas() {
   const connectFrom = useUi((s) => s.connectFrom);
   const edgeKind = useUi((s) => s.edgeKind);
   const inspectorOpen = useUi((s) => s.inspectorOpen);
+  const interacting = useUi((s) => s.interacting);
   const titleFocusId = useUi((s) => s.titleFocusId);
+  const editingId = useUi((s) => s.editingId);
+  const coarse = useCoarsePointer();
   const setEditing = useUi((s) => s.setEditing);
   const showNotice = useUi((s) => s.showNotice);
   const [addToOpen, setAddToOpen] = useState(false);
@@ -147,12 +153,15 @@ export function Canvas() {
 
   // The store is the source of truth; local nodes and edges only carry in-flight drag/resize
   // state and which ones are selected.
+  // Not while a drag or resize is in progress: a save finishing or a refresh arriving mid-gesture
+  // would reset the card under the finger. It catches up as soon as the gesture ends.
   useEffect(() => {
+    if (interacting) return;
     setNodes((prev) =>
       toNodes(board, new Set(prev.filter((n) => n.selected).map((n) => n.id)), connectFrom),
     );
     setEdges((prev) => toEdges(board, new Set(prev.filter((e) => e.selected).map((e) => e.id))));
-  }, [board, connectFrom, setNodes, setEdges]);
+  }, [board, connectFrom, interacting, setNodes, setEdges]);
 
   const selectedNodes = useMemo(() => nodes.filter((n) => n.selected), [nodes]);
   const selectedEdges = useMemo(() => edges.filter((e) => e.selected), [edges]);
@@ -225,6 +234,36 @@ export function Canvas() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [nodeIds]);
+
+  // When the keyboard comes up for a field on a card (a title or caption), slide the canvas so the
+  // card is not underneath it.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const keepVisible = () => {
+      const el = document.activeElement;
+      if (!(el instanceof HTMLElement) || !el.matches('input, [contenteditable="true"]')) return;
+      const card = el.closest('.react-flow__node');
+      const wrap = wrapRef.current;
+      if (!card || !wrap?.contains(card)) return;
+      const r = card.getBoundingClientRect();
+      const top = wrap.getBoundingClientRect().top + 16;
+      const bottom = (vv ? vv.offsetTop + vv.height : window.innerHeight) - 16;
+      // Move the card up above the keyboard, but never push its top out of view.
+      let dy = bottom - r.bottom < 0 ? bottom - r.bottom : 0;
+      if (r.top + dy < top) dy = top - r.top;
+      if (Math.abs(dy) < 2) return;
+      const v = rf.getViewport();
+      void rf.setViewport({ x: v.x, y: v.y + dy, zoom: v.zoom }, { duration: 180 });
+    };
+    // The keyboard takes a moment to slide in; the resize event says when it has.
+    const onFocus = () => setTimeout(keepVisible, 350);
+    vv?.addEventListener('resize', keepVisible);
+    document.addEventListener('focusin', onFocus);
+    return () => {
+      vv?.removeEventListener('resize', keepVisible);
+      document.removeEventListener('focusin', onFocus);
+    };
+  }, [rf]);
 
   // Scroll a new mindmap card into view if it landed off screen.
   useEffect(() => {
@@ -310,11 +349,13 @@ export function Canvas() {
         onNodeClick={onNodeClick}
         connectionMode={ConnectionMode.Loose}
         isValidConnection={(c) => c.source !== c.target}
-        onNodeDragStop={(_e, _n, dragged) =>
+        onNodeDragStart={() => useUi.getState().setInteracting(true)}
+        onNodeDragStop={(_e, _n, dragged) => {
+          useUi.getState().setInteracting(false);
           movePlacements(
             Object.fromEntries(dragged.map((n) => [n.id, { x: n.position.x, y: n.position.y }])),
-          )
-        }
+          );
+        }}
         onDelete={({ nodes: gone, edges: goneEdges }) => {
           const ids = new Set(gone.map((n) => n.id));
           if (ids.size) void deletePlacements([...ids]);
@@ -354,7 +395,14 @@ export function Canvas() {
         <div className="action-bar" role="toolbar" aria-label="Selection">
           <span className="muted">{selectedNodes.length} selected</span>
           {single && singleEntry?.type === 'note' && (
-            <button onClick={() => setEditing(single.id)}>Edit</button>
+            <button
+              onClick={() => {
+                primeKeyboard();
+                setEditing(single.id);
+              }}
+            >
+              Edit
+            </button>
           )}
           {single && singleEntry?.type === 'board' && (
             <button onClick={() => openBoard(navigate, path, single.data.entryId)}>Open</button>
@@ -381,6 +429,7 @@ export function Canvas() {
               <button
                 title="Tab"
                 onClick={() => {
+                  primeKeyboard();
                   const c = addMindmapChild(single.id);
                   if (c) useUi.getState().setTitleFocus(c);
                 }}
@@ -390,6 +439,7 @@ export function Canvas() {
               <button
                 title="Enter"
                 onClick={() => {
+                  primeKeyboard();
                   const c = addMindmapSibling(single.id);
                   if (c) useUi.getState().setTitleFocus(c);
                 }}
@@ -470,11 +520,21 @@ export function Canvas() {
           onClose={() => useUi.getState().setInspectorOpen(false)}
         />
       )}
+      {coarse && editingId && board.placements[editingId] && (
+        <NoteSheet
+          key={editingId}
+          entryId={board.placements[editingId]!.entryId}
+          onClose={() => setEditing(null)}
+        />
+      )}
       {addToOpen && <AddToBoardDialog placementIds={nodeIds} onClose={() => setAddToOpen(false)} />}
 
       <Toolbar
         edgeKind={edgeKind}
-        onNote={() => setEditing(createNote(...newCardSpot(centre(), board.placements)))}
+        onNote={() => {
+          primeKeyboard();
+          setEditing(createNote(...newCardSpot(centre(), board.placements)));
+        }}
         onBoard={() => createBoardCard(...newCardSpot(centre(), board.placements))}
         onFiles={(files) => void importFiles(files, centre())}
       />

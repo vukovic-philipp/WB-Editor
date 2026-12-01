@@ -1,5 +1,5 @@
-import { Handle, NodeResizer, Position, type Node } from '@xyflow/react';
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { Handle, NodeResizer, Position, type Node, type ResizeParams } from '@xyflow/react';
+import { useCallback, useEffect, useRef, type CSSProperties } from 'react';
 import { colorOf } from '../data/color';
 import type { Entry } from '../data/types';
 import {
@@ -17,15 +17,28 @@ export interface CardData extends Record<string, unknown> {
 }
 export type CardNode = Node<CardData, 'note' | 'image' | 'board' | 'file'>;
 
+/**
+ * Resize handles. The callbacks MUST keep the same identity between renders: React Flow re-binds
+ * its drag handler whenever one of them changes, and every resize step re-renders the card. On a
+ * mouse that is harmless, but on a touch screen the gesture in progress belongs to the old
+ * handler, so every move after the first is ignored (resizing "does not work on iPad").
+ */
 export function Resizer({ selected, placementId }: { selected: boolean; placementId: string }) {
+  const onResizeStart = useCallback(() => useUi.getState().setInteracting(true), []);
+  const onResizeEnd = useCallback(
+    (_e: unknown, p: ResizeParams) => {
+      useUi.getState().setInteracting(false);
+      resizePlacement(placementId, { x: p.x, y: p.y, width: p.width, height: p.height });
+    },
+    [placementId],
+  );
   return (
     <NodeResizer
       isVisible={selected}
       minWidth={120}
       minHeight={70}
-      onResizeEnd={(_e, p) =>
-        resizePlacement(placementId, { x: p.x, y: p.y, width: p.width, height: p.height })
-      }
+      onResizeStart={onResizeStart}
+      onResizeEnd={onResizeEnd}
     />
   );
 }

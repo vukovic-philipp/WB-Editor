@@ -28,3 +28,14 @@ work should fit what the README describes or be asked for.
 - Optional migrations (`color` column, `edge` table) must not stop older databases from working:
   see `mapping.ts` and `isMissingTable` in `supabaseStore.ts`.
 - Layout functions in `features/layout.ts` are pure; keep them free of store and React imports.
+- Props handed to `NodeResizer` (and any React Flow control that binds a drag handler) must keep the
+  same identity between renders (`useCallback`). A new function each render makes React Flow re-bind
+  the handler mid-gesture; on touch that silently kills the drag after its first move. Mouse hides it.
+- Anything that should raise the iPad keyboard must call `primeKeyboard()` synchronously inside the
+  tap/click handler. Focusing a field later (after a render, in an effect or a timeout) is ignored by Safari.
+- While `useUi.interacting` is set (drag or resize in progress) the canvas must not rebuild nodes from
+  the store. Set it on start and clear it before committing on end.
+- Layout follows the visible area, not the window: use `--app-height` and `--vv-top` (see
+  `useViewportHeight`), never `100vh`, for anything that must stay above the keyboard.
+- There is no WebKit in the dev container. Touch can be emulated in Chromium (`hasTouch` plus CDP
+  `Input.dispatchTouchEvent`); Safari's keyboard rules cannot, so say so when they matter.

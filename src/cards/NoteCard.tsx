@@ -1,10 +1,12 @@
-import { useReactFlow, type NodeProps } from '@xyflow/react';
+import type { NodeProps } from '@xyflow/react';
 import { EditorContent, useEditor, type JSONContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { useEffect } from 'react';
 import { useBoardStore } from '../store/boardStore';
 import { updateEntry } from '../store/actions';
 import { useUi } from '../ui/uiStore';
+import { primeKeyboard } from '../ui/keyboard';
+import { useCoarsePointer } from '../ui/useCoarsePointer';
 import { useDoubleActivate } from '../ui/useDoubleActivate';
 import { EntryLink } from './entryLink';
 import { Handles, Resizer, TitleInput, cardColor, type CardNode } from './shared';
@@ -13,12 +15,16 @@ import { getStore } from '../data';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-export function NoteCard({ id, data, selected }: NodeProps<CardNode>) {
+export function NoteCard({ data, selected }: NodeProps<CardNode>) {
   const entry = useBoardStore((s) => s.state.entries[data.entryId]);
-  const editing = useUi((s) => s.editingId === data.placementId);
+  // On a touch screen notes are edited in the full-screen sheet (see NoteSheet), not in place.
+  const coarse = useCoarsePointer();
+  const editing = useUi((s) => s.editingId === data.placementId) && !coarse;
   const setEditing = useUi((s) => s.setEditing);
-  const { getNode, setCenter, getZoom } = useReactFlow();
-  const activate = useDoubleActivate(() => setEditing(data.placementId));
+  const activate = useDoubleActivate(() => {
+    primeKeyboard(); // must happen inside the tap, or iPad Safari will not show the keyboard
+    setEditing(data.placementId);
+  });
   const openEntry = useOpenEntry();
 
   // A `[[link]]` in a read-only note opens what it points to.
@@ -48,18 +54,12 @@ export function NoteCard({ id, data, selected }: NodeProps<CardNode>) {
     },
   });
 
-  // Enter and leave edit mode. On touch, scroll the note into the area above the keyboard.
+  // Enter and leave edit mode.
   useEffect(() => {
     if (!editor) return;
     editor.setEditable(editing);
-    if (!editing) return;
-    editor.commands.focus('end');
-    const n = getNode(id);
-    if (n) {
-      const w = n.width ?? 260;
-      void setCenter(n.position.x + w / 2, n.position.y + 40, { zoom: getZoom(), duration: 200 });
-    }
-  }, [editing, editor, getNode, id, setCenter, getZoom]);
+    if (editing) editor.commands.focus('end');
+  }, [editing, editor]);
 
   // Pick up changes made elsewhere (undo, redo, another board showing this entry).
   useEffect(() => {
